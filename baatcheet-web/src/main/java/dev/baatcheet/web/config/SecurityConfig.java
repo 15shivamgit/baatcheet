@@ -8,6 +8,7 @@ import java.util.Map;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -53,12 +54,45 @@ public class SecurityConfig {
           + "script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; "
           + "object-src 'none'";
 
+  /**
+   * OpenAPI document and Swagger UI. They exist only when springdoc is enabled (dev profile); in
+   * every other profile these paths answer 404.
+   */
+  private static final String[] API_DOCS = {
+    "/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**"
+  };
+
+  /** Swagger UI applies one inline style; only its pages allow that (checked in a browser). */
+  static final String API_DOCS_CONTENT_SECURITY_POLICY =
+      CONTENT_SECURITY_POLICY.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'");
+
+  /**
+   * T2.15: the documentation pages get their own chain — public (they only exist in dev) and with
+   * the relaxed style policy above. Everything else goes through {@link #securityFilterChain}.
+   */
+  @Bean
+  @Order(1)
+  SecurityFilterChain apiDocsSecurityFilterChain(HttpSecurity http) throws Exception {
+    http.securityMatcher(API_DOCS)
+        .csrf(csrf -> csrf.disable())
+        .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+        .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+        .headers(headers ->
+            headers
+                .contentSecurityPolicy(
+                    csp -> csp.policyDirectives(API_DOCS_CONTENT_SECURITY_POLICY))
+                .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.NO_REFERRER))
+                .frameOptions(frame -> frame.deny()));
+    return http.build();
+  }
+
   /** The web UI: plain files from {@code static/} (ADR-012). The API behind it needs a token. */
   private static final String[] STATIC_UI = {
     "/", "/index.html", "/app.html", "/favicon.svg", "/css/**", "/js/**", "/vendor/**"
   };
 
   @Bean
+  @Order(2)
   SecurityFilterChain securityFilterChain(HttpSecurity http, RateLimits limits) throws Exception {
     ProblemAuthenticationEntryPoint unauthorized = new ProblemAuthenticationEntryPoint();
     http.csrf(csrf -> csrf.disable()) // bearer tokens, no cookies (06-security §3.5)

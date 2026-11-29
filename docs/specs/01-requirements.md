@@ -1,6 +1,6 @@
 # 01 — Requirements
 
-**Status:** Draft v1 · **Last updated:** 2026-11-29
+**Status:** Implemented for Phases 1–2 (v0.2.0); Phase 3 parts Draft · **Last updated:** 2026-11-30
 
 Priorities use **MoSCoW**: **MUST** (phase cannot ship without it), **SHOULD** (important, ship if at all possible),
 **COULD** (nice to have; first to cut). Each requirement links to the tasks that implement it.

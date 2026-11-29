@@ -20,6 +20,13 @@ spring:
     problemdetails:
       enabled: true            # Spring's own errors (404, 405, …) as RFC 9457 too
 
+# OpenAPI document and Swagger UI: off by default, on in the dev profile (05-api §1).
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 # baatcheet.jwt.secret has no default on purpose: without BAATCHEET_JWT_SECRET (>= 32 bytes) the
 # application refuses to start (06-security §3.2). Only the dev profile below sets one.
 
@@ -53,6 +60,11 @@ spring:
 baatcheet:
   jwt:
     secret: dev-only-secret-never-use-outside-local-development   # public in git: dev only
+springdoc:
+  api-docs:
+    enabled: true             # /v3/api-docs
+  swagger-ui:
+    enabled: true             # /swagger-ui.html
 
 ---
 # prod: everything comes from the environment, e.g. SPRING_DATASOURCE_URL,

@@ -75,6 +75,14 @@ class WebUiIT {
   }
 
   @Test
+  @DisplayName(
+      "T2.15: OpenAPI document and Swagger UI are off unless springdoc is enabled (dev profile)")
+  void apiDocsOffByDefault() throws Exception {
+    mvc.perform(get("/v3/api-docs")).andExpect(status().isNotFound());
+    mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isNotFound());
+  }
+
+  @Test
   @DisplayName("The API stays protected (401) and carries the same headers")
   void apiStillNeedsToken() throws Exception {
     securityHeaders(mvc.perform(get("/api/v1/rooms")).andExpect(status().isUnauthorized()));

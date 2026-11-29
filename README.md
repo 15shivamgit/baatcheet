@@ -11,13 +11,46 @@
 | Phase | What | Status |
 |---|---|---|
 | **1** | Pure-Java TCP chat server + terminal client (virtual threads, rooms, private messages) | ✅ **v0.1.0** |
-| **2** | Web chat: Spring Boot, WebSocket/STOMP, JWT auth, PostgreSQL history, browser UI | 🚧 on `main`, release v0.2.0 next |
+| **2** | Web chat: Spring Boot, WebSocket/STOMP, JWT auth, PostgreSQL history, browser UI | ✅ **v0.2.0** |
 | 3 | Presence, typing, Redis fan-out across instances, Docker Compose, Gatling load tests | planned |
 
 The project is **spec-driven**: requirements, architecture, protocol, decisions (ADRs) and task lists live in
 [`docs/`](docs/README.md) and are kept in sync with the code.
 
 ## Quick start
+
+### Web chat (v0.2.0)
+
+**Without building:** download `baatcheet-web.jar` from the
+[latest release](https://github.com/15shivamgit/baatcheet/releases/latest). You need **JDK 25** and a
+**PostgreSQL 18** database — with Docker:
+
+```powershell
+docker run -d --name baatcheet-db -e POSTGRES_DB=baatcheet -e POSTGRES_USER=baatcheet `
+  -e POSTGRES_PASSWORD=change-me -p 127.0.0.1:5432:5432 postgres:18
+$env:SPRING_DATASOURCE_URL = "jdbc:postgresql://127.0.0.1:5432/baatcheet"
+$env:SPRING_DATASOURCE_USERNAME = "baatcheet"
+$env:SPRING_DATASOURCE_PASSWORD = "change-me"
+$env:BAATCHEET_JWT_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+java -jar baatcheet-web.jar
+```
+
+(macOS/Linux: the same with `export VAR=value`, and `export BAATCHEET_JWT_SECRET=$(openssl rand -base64 48)`.)
+Open <http://localhost:8080> — use `localhost`: the WebSocket only accepts configured origins
+(`BAATCHEET_CORS_ALLOWEDORIGINS`, default `http://localhost:8080`). Create an account, and open a private window
+for a second user. Without `BAATCHEET_JWT_SECRET` the app refuses to start, on purpose.
+
+**From source** (JDK 25 + Docker; the `dev` profile starts PostgreSQL from [`compose.yaml`](compose.yaml)):
+
+```powershell
+.\mvnw.cmd install -DskipTests
+.\mvnw.cmd -pl baatcheet-web spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+The `dev` profile also serves the API documentation at <http://localhost:8080/swagger-ui.html>
+([05-api](docs/specs/05-api.md) is the written contract).
+
+### Terminal chat (v0.1.0)
 
 **Without building:** download `baatcheet-tcp-server.jar` and `baatcheet-cli-client.jar` from the
 [latest release](https://github.com/15shivamgit/baatcheet/releases/latest) and run them with JDK 25 as below.
@@ -35,20 +68,7 @@ java -jar baatcheet-cli-client\target\baatcheet-cli-client.jar --nick=bob       
 On Windows, run `chcp 65001` first for Hindi and emoji. The server listens on `localhost` only; add
 `--host=0.0.0.0` to allow your LAN (Phase 1 has no TLS or login).
 
-### Web chat (Phase 2, on `main`)
-
-Needs JDK 25 and Docker (PostgreSQL 18 is started from [`compose.yaml`](compose.yaml) automatically):
-
-```powershell
-.\mvnw.cmd install -DskipTests
-.\mvnw.cmd -pl baatcheet-web spring-boot:run "-Dspring-boot.run.profiles=dev"
-```
-
-Open <http://localhost:8080>, create an account, and open a second browser (or a private window) for a second
-user. Rooms, direct messages, history and reconnecting all work in the browser; the API is described in
-[05-api](docs/specs/05-api.md).
-
-### Example session in the CLI client
+#### Example session in the CLI client
 
 Lines you type are shown without a prefix; everything else comes from the server.
 
@@ -68,8 +88,22 @@ hey bob, records are great
 * uptime=0h04m10s sessions=2 rooms=2 messages=5 msgRate=0.1/s
 ```
 
-## Features (v0.1.0)
+## Features
 
+### Web chat (v0.2.0)
+
+- **Accounts:** registration and login with JWT access tokens, BCrypt passwords, rate-limited login.
+- **Rooms and DMs:** public and private rooms (owners manage members), discovery, direct messages opened on
+  first use; private rooms and DMs are invisible to outsiders.
+- **Real time:** STOMP over WebSocket; messages are stored in PostgreSQL *before* they are broadcast; acks with
+  retry-safe `clientMsgId`s; join/leave events; history with keyset pagination and gap fill after reconnects.
+- **Browser UI:** plain HTML/CSS/JS — pending/sent/failed states with Retry, infinite scroll, reconnect with
+  backoff, light/dark, 360 px layout, keyboard and screen-reader support.
+- **Security:** authorization on every subscription and send, strict Content-Security-Policy, RFC 9457 errors
+  with shared codes, rate limits, no secrets or message content in logs
+  ([security checklist](docs/specs/06-security.md)).
+
+### Terminal chat (v0.1.0)
 - **Commands:** `/nick` `/join` `/leave` `/msg` `/me` `/who` `/rooms` `/help` `/ping` `/stats` `/quit`; plain text goes
   to your active room ([protocol spec](docs/specs/04-protocol.md)).
 - **Concurrency:** one reader and one writer **virtual thread** per connection; per-room locks give every member
@@ -85,7 +119,7 @@ hey bob, records are great
 
 | | |
 |---|---|
-| Tests | **574** — unit, concurrency (nickname races, ordering, deadlock), socket-level integration, logging, stress smoke; Phase 2: PostgreSQL integration (Testcontainers), REST security, end-to-end STOMP messaging and DMs, history pagination, web UI security headers, every error code's status and format, rate-limit floods; plus a headless-browser smoke test (`scripts/ui-smoke.mjs`) |
+| Tests | **577** — unit, concurrency (nickname races, ordering, deadlock), socket-level integration, logging, stress smoke; Phase 2: PostgreSQL integration (Testcontainers), REST security, end-to-end STOMP messaging and DMs, history pagination, web UI security headers, every error code's status and format, rate-limit floods; plus a headless-browser smoke test (`scripts/ui-smoke.mjs`) |
 | Line coverage | core 99 % · protocol 100 % · tcp-server 89 % · cli-client 88 % · web 96 % (JaCoCo gates in the build) |
 | Architecture | ArchUnit rules in every module: module boundaries, layering, no cycles, SLF4J-only logging; in the web app also SQL only in `persistence` and services that never touch STOMP |
 | Load | 1,000 clients in 100-member rooms: **p99 41.6 ms** at 20,000 deliveries/s; 0 lost / 0 reordered in 13.5 M deliveries; live heap ≤ 49 MB — [stress report](docs/reports/2026-11-29-phase1-stress.md) |
@@ -97,6 +131,8 @@ flowchart LR
   cli[baatcheet-cli-client] --> protocol[baatcheet-protocol]
   tcp[baatcheet-tcp-server] --> protocol
   tcp --> core[baatcheet-core]
+  web[baatcheet-web] --> core
+  web --> pg[(PostgreSQL)]
 ```
 
 | Module | Purpose |
@@ -105,6 +141,7 @@ flowchart LR
 | `baatcheet-protocol` | Baatcheet Text Protocol v1: command parser and server-line codec (pure functions) |
 | `baatcheet-tcp-server` | TCP transport: accept loop, connections, command handler, stats, config |
 | `baatcheet-cli-client` | Terminal client with coloured, sanitized output |
+| `baatcheet-web` | Spring Boot web chat: REST + STOMP, security, PostgreSQL, browser UI in `static/` |
 
 More: [architecture](docs/specs/02-architecture.md) · [decisions](docs/specs/DECISIONS.md) ·
 [requirements](docs/specs/01-requirements.md) · [roadmap](docs/specs/08-roadmap.md) ·

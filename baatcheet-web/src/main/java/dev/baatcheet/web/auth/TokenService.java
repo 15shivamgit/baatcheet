@@ -19,8 +19,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class TokenService {
 
-  /** Claim holding the numeric user id; stable even if the username's case changes. */
-  /** The user id claim; see {@link CurrentUser#USER_ID_CLAIM}. */
+  /** Claim holding the numeric user id (defined with {@link CurrentUser}, which reads it). */
   public static final String USER_ID_CLAIM = CurrentUser.USER_ID_CLAIM;
 
   /** An encoded token and its lifetime in seconds. */

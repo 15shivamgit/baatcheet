@@ -1,6 +1,6 @@
 # 08 — Roadmap
 
-**Status:** Draft v1 · **Last updated:** 2026-11-29
+**Status:** Implemented for Phases 1–2 (v0.2.0); Phase 3 parts Draft · **Last updated:** 2026-11-30
 
 Effort estimates assume roughly 1–2 hours/day of focused work. They are planning aids, not deadlines; update them
 when a milestone finishes (actual vs. estimate is useful data).

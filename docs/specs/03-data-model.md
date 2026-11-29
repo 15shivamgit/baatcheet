@@ -1,6 +1,6 @@
 # 03 — Data Model
 
-**Status:** Draft v1 · **Last updated:** 2026-11-29
+**Status:** Implemented for Phases 1–2 (v0.2.0); Phase 3 parts Draft · **Last updated:** 2026-11-30
 
 ## 1. Domain model (all phases)
 

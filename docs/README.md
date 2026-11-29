@@ -66,9 +66,10 @@ Every task lists the FR/NFR IDs it satisfies; every FR lists the tasks that impl
 
 | Document | Status | Last reviewed |
 |---|---|---|
-| specs/00 – 08 | **Implemented** for Phase 1 (v0.1.0); Phase 2/3 sections still Draft | 2026-11-29 |
+| specs/00 – 08 | **Implemented** for Phases 1–2 (v0.1.0, v0.2.0); Phase 3 sections still Draft | 2026-11-30 |
 | DECISIONS.md | ADR-001 … ADR-015 accepted | 2026-11-29 |
 | tasks/phase-1.md | **Implemented** — released as v0.1.0 | 2026-11-29 |
+| tasks/phase-2.md | **Implemented** — released as v0.2.0 | 2026-11-30 |
 | tasks/phase-2.md | Ready to refine (Phase 1 gate notes added) | 2026-11-29 |
 | tasks/phase-3.md | Planned | 2026-11-29 |
 | reports/ | [Phase 1 stress test](reports/2026-11-29-phase1-stress.md) | 2026-11-29 |

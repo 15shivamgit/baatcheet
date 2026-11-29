@@ -1,6 +1,6 @@
 # 06 — Security
 
-**Status:** Draft v1 · **Last updated:** 2026-11-29
+**Status:** Implemented for Phases 1–2 (v0.2.0); Phase 3 parts Draft · **Last updated:** 2026-11-30
 
 Baatcheet is a learning project, but it is built as if it would face the internet. Each phase has a checklist;
 a phase is not done until its checklist is green (NFR-05).

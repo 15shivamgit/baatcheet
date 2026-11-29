@@ -1,6 +1,6 @@
 # Phase 3 — Scale & Polish → `v1.0.0`
 
-**Status:** Planned (refine at the Phase 2 gate) · **Milestones:** M8–M9 · **Estimate:** ~16 working days
+**Status:** Ready (refined at the Phase 2 gate, 2026-11-30) · **Milestones:** M8–M9 · **Estimate:** ~16 working days
 
 ## Goal
 
@@ -10,7 +10,19 @@ behind Nginx sharing Redis and PostgreSQL, observable with metrics, load-tested 
 
 ## Before starting (refinement checklist)
 
-- [ ] Confirm Redis/Valkey image version and Spring Data Redis starter name on start.spring.io.
+*Phase 2 gate notes (2026-11-30):* versions on Maven Central / Docker Hub — `spring-boot-starter-data-redis`
+**4.2.0** (managed by the Boot BOM), images `redis:8.12` and `valkey/valkey:9.2`, Gatling `gatling-maven-plugin`
+**4.22.3** with `gatling-charts-highcharts` **3.16.1**, Redis Testcontainers module `com.redis:testcontainers-redis`
+**3.0.1**. Carry over from Phase 2:
+- per-instance pieces that must become cluster-wide: `RateLimits` (T3.06), `SubscriptionRevoker` (every instance
+  revokes for its own sessions), the user registry used by `SessionMessaging`;
+- `EventPublisher` is the seam for Redis fan-out (T3.04): only `StompEventPublisher` should change;
+- parking-lot P-25 (gap fill margin) becomes more likely with several instances — decide in T3.04;
+- behind Nginx, the client IP for rate limits must come from a trusted `X-Forwarded-For` (T3.08);
+- keep the browser smoke test (`scripts/ui-smoke.mjs`) green and extend it for typing/presence.
+
+- [ ] Confirm Redis/Valkey image version and Spring Data Redis starter name on start.spring.io. *(Versions above;
+      Redis vs Valkey still to decide in T3.04.)*
 - [ ] Decide whether Prometheus/Grafana run by default or under a compose profile `observability` (default: profile).
 - [ ] Re-read ADR-011 and 02-architecture §6.
 

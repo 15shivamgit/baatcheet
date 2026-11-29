@@ -1,6 +1,6 @@
 # 04 — Protocols
 
-**Status:** Draft v1 · **Last updated:** 2026-11-29
+**Status:** Implemented for Phases 1–2 (v0.2.0); Phase 3 parts Draft · **Last updated:** 2026-11-30
 
 Two wire contracts:
 1. **Baatcheet Text Protocol v1** — line-based TCP protocol for Phase 1 (ADR-003).

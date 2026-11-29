@@ -5,60 +5,62 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
-Phase 2 (Spring Boot web chat) — see [docs/tasks/phase-2.md](docs/tasks/phase-2.md).
+## [0.2.0] - 2026-11-30
+
+**Phase 2 — Spring Boot web chat:** accounts, persistent rooms and history, real-time messaging over
+WebSocket/STOMP, direct messages and a browser UI, reusing the Phase 1 core rules. Details per task in
+[docs/tasks/phase-2.md](docs/tasks/phase-2.md).
 
 ### Added
-- MIT license.
-- GitHub Actions CI: `./mvnw verify` on Linux and Windows for every push and pull request.
-- GitHub release page for v0.1.0 with the runnable jars and SHA-256 checksums.
-- T2.01: `baatcheet-web` Spring Boot 4.2 module (BOM import, ADR-016), `compose.yaml` with PostgreSQL 18
-  for the `dev` profile, actuator health/liveness/readiness, Testcontainers integration test.
-- T2.02: Flyway `V1__init.sql` (users, rooms, room_members, messages), JPA entities that reference
-  each other by id (ADR-017), Spring Data repositories with keyset pagination, idempotent message
-  insert (`ON CONFLICT … RETURNING`), 13 persistence tests on PostgreSQL 18.
-- T2.03: accounts — `POST /api/v1/auth/register`, `POST /api/v1/auth/login` (HS256 JWT, 60 min),
-  `GET /api/v1/users/me`, `GET /api/v1/users/{username}`; BCrypt (cost 12), uniform login errors with a
-  dummy-hash check, fail-fast JWT secret, RFC 9457 errors with `code`; 26 new tests incl. token attacks.
-- T2.04: rooms REST API — create, list (joined/public), get, join/leave, members, owner-managed
-  membership, ownership transfer; private rooms hidden (404) from non-members; constant-query room lists.
-- T2.05–T2.07: STOMP over WebSocket at `/ws` (heart-beats, 64 KB frames, ordered delivery), JWT
-  authentication in the `CONNECT` frame, deny-by-default subscription and send authorization with
-  `E_FORBIDDEN` error events; 6 end-to-end STOMP tests.
-- T2.08: chat messages over STOMP — `SEND /app/rooms/{slug}/messages` stores the message idempotently,
-  broadcasts `message.created` to the room only after the transaction commits, and acks the sender on
-  `/user/queue/acks`; `member.joined` / `member.left` events; per-sender ordering; errors carry the
-  `clientMsgId`; 9 end-to-end tests.
-- T2.09: direct messages — `PUT /api/v1/dm/{username}` (idempotent get-or-create, safe under
-  concurrency), `GET /api/v1/dm`, `SEND /app/dm/{username}/messages`; DM events on `/user/queue/dm` to
-  every tab of both participants; DMs are invisible to third users; 6 end-to-end tests.
-- T2.10: message history — `GET /api/v1/rooms/{slug}/messages` with `before` / `after` keyset cursors
-  and `limit` 1–100; sender names joined in one query (constant SQL count per page); exact-boundary
-  safe `nextCursor`; members only; 10 tests.
-- T2.11: web UI at `http://localhost:8080/` — sign in / register, rooms (create, discover, join, leave,
-  members), DMs, real-time chat with pending/failed states and retry, infinite scroll, reconnect with
-  backoff and gap fill, light/dark, usable at 360 px, keyboard and screen-reader friendly. Strict CSP and
-  security headers; `@stomp/stompjs` 7.5.0 vendored with a checked hash. Browser smoke test
-  `scripts/ui-smoke.mjs`.
-- T2.12: every REST and STOMP error in the documented format — new shared code `E_NOT_FOUND` for unknown
-  endpoints and STOMP destinations; Spring's own errors (405, 415, unreadable body …) and unexpected
-  failures (`500 E_INTERNAL`, no internal details) now carry `code`/`type`; STOMP handler failures and
-  undecodable frames answered with the right code; the status of every error code is tested.
-- T2.13: rate limits from 05-api §3 — login 5/min per IP + username, registration 10/hour per IP, chat
-  5/s (burst 10) per user, other REST 60/min per user; `429` with `Retry-After` or an `E_RATE_LIMITED`
-  error event; memory-bounded; the core token bucket now supports slow rates.
-- T2.14: test suite completed — Phase 2 requirement→test traceability (07-testing §9), 9 ArchUnit rules for
-  the web module (no package cycles, SQL only in `persistence`, services never touch STOMP), log masking of
-  tokens and passwords with a test on the real output, a concurrent-senders ordering test; builds no longer
-  print the Mockito self-attach and Flyway repository warnings.
+- **Web app** (`baatcheet-web.jar`, Spring Boot 4.2, Java 25, virtual threads) with PostgreSQL 18; schema
+  managed by Flyway; `compose.yaml` and a `dev` profile that starts the database automatically.
+- **Accounts:** register and log in (`/api/v1/auth/*`), JWT access tokens (HS256, 60 min), BCrypt passwords,
+  identical errors for unknown users and wrong passwords, profile endpoints.
+- **Rooms:** create public or private rooms, discover and join public ones, leave, list members; owners add
+  and remove members of private rooms; private rooms and DMs are invisible (404) to everyone else.
+- **Real-time messaging** over STOMP at `/ws`: the token travels in the `CONNECT` frame; every subscription
+  and send is authorized (deny by default); messages are stored **before** they are broadcast (never for a
+  rolled-back transaction); the sender gets an ack, and a resend with the same `clientMsgId` never creates a
+  duplicate; `member.joined` / `member.left` events; per-sender ordering; a member who leaves or is removed
+  stops receiving the room at once.
+- **Direct messages:** opened on first use (`PUT /api/v1/dm/{user}` or the first message), delivered to every
+  open tab of both people.
+- **History:** `GET /api/v1/rooms/{slug}/messages` with `before` / `after` keyset cursors (older pages,
+  gap fill after reconnecting), sender names in the same query.
+- **Browser UI** at `http://localhost:8080`: sign in / register, rooms, DMs, unread badges, pending → sent →
+  failed with Retry, `/me`, infinite scroll, reconnect banner with backoff and automatic gap fill,
+  light/dark, usable at 360 px, keyboard and screen-reader friendly. Plain HTML/CSS/JS, no build step.
+- **Errors:** RFC 9457 Problem Details with a shared `code` for every REST error (new code `E_NOT_FOUND`),
+  `ErrorEvent`s for STOMP; internal details never reach clients.
+- **Rate limits:** login 5/min per IP + username, registration 10/hour per IP, chat 5/s (burst 10) per user,
+  other REST 60/min per user; `429` with `Retry-After`.
+- **Security:** strict Content-Security-Policy and security headers, vendored `@stomp/stompjs` with a
+  checked hash, tokens and passwords masked in logs, message content never logged.
+- **API docs:** OpenAPI document and Swagger UI in the `dev` profile (`/swagger-ui.html`).
+- **Quality:** 577 tests — PostgreSQL and STOMP integration tests on Testcontainers, security and flood
+  tests, 9 ArchUnit rules for the web module, web line coverage 96 %; a headless-browser smoke test
+  (`scripts/ui-smoke.mjs`) that also kills and restarts the server; CI on Linux and Windows.
+- MIT license; GitHub release page for v0.1.0.
 
-### Fixed
-- A member removed from a room (or leaving it) kept receiving its real-time events until reconnecting;
-  the server now ends those subscriptions.
-- Two simultaneous joins of the same room could fail with HTTP 500 (unique violation aborted the
-  PostgreSQL transaction); memberships are now inserted with `ON CONFLICT DO NOTHING`.
-- Messages to a user's `/user/...` queues now reach every open session, not just the first one
-  (work-around for a Spring 7.1 issue with ordered inbound handling).
+### Found and fixed during development
+Never released, each with a regression test and described in the task notes:
+- With ordered inbound STOMP handling, Spring swallowed the authentication error, so a client with a bad
+  token waited forever instead of getting `ERROR` (T2.08).
+- Spring 7.1 delivered `/user/...` messages only to a user's first open tab (T2.09; work-around in
+  `SessionMessaging`).
+- Two simultaneous joins of a room could fail with HTTP 500: a caught unique violation still aborted the
+  PostgreSQL transaction (T2.09).
+- A member removed from a private room kept receiving it until reconnecting (T2.11).
+- The reconnect banner pushed the message box off the screen (T2.11, found by the smoke test's screenshots).
+- Three package dependency cycles (T2.14, found by ArchUnit).
 
+### Known limitations
+- Single instance: rate limits and real-time delivery are in memory (Redis fan-out comes in Phase 3).
+- Plain HTTP/WS in the jar; put a TLS-terminating proxy in front for anything beyond localhost (Phase 3).
+- Being added to a private room is not pushed to an open browser (the list refreshes when the tab
+  becomes visible); typing indicators, presence and unread counts across devices come in Phase 3.
+- With two people sending at the same moment, a client that reconnects in between can miss one message
+  in its gap fill (rare; parking-lot P-25).
 ## [0.1.0] - 2026-11-29
 
 First release: **Phase 1 — pure-Java TCP chat server and terminal client.**

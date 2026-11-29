@@ -1,6 +1,6 @@
 # Phase 2 — Spring Boot Web Chat → `v0.2.0`
 
-**Status:** In progress (started 2026-11-29) · **Milestones:** M5–M7 · **Estimate:** ~20 working days
+**Status:** Implemented — released as **v0.2.0** (2026-11-30) · **Milestones:** M5–M7 · **Estimate:** ~20 working days
 
 ## Goal
 
@@ -49,7 +49,7 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 | T2.12 | Error handling (Problem Details + STOMP errors) | M7 | ✅ 2026-11-29 |
 | T2.13 | Rate limiting | M7 | ✅ 2026-11-29 |
 | T2.14 | Full test suite (STOMP IT, security, ArchUnit) | M7 | ✅ 2026-11-29 |
-| T2.15 | Docs update + release `v0.2.0` | M7 | ☐ |
+| T2.15 | Docs update + release `v0.2.0` | M7 | ✅ 2026-11-30 |
 
 ---
 
@@ -391,8 +391,53 @@ real-time endpoint.
 - Update specs status → *Implemented* for Phase 2 items; README "Run the web app" section; CHANGELOG; tag; phase gate;
   retrospective.
 
-## Retrospective (fill in at the end of the phase)
+**Notes (2026-11-30):**
+- The gate check found one Definition-of-Done item missing: *every endpoint appears in Swagger UI (dev profile)*.
+  Added springdoc-openapi 3.2.1 (built against Boot 4.2.0): off by default, on in `dev`; `OpenApiConfig` adds
+  the Bearer JWT scheme. `OpenApiIT` checks all 12 paths; `WebUiIT` checks it is off by default. A headless-
+  browser check rendered all 15 operations but logged one CSP violation (Swagger UI applies an inline style),
+  so the docs paths got their own security chain whose CSP adds `'unsafe-inline'` to `style-src` only; the rest
+  of the app keeps the strict policy. Re-checked: no console problems.
+- Specs 01–08 status → *Implemented for Phases 1–2*; README rewritten for the web chat (download-and-run with
+  `docker run postgres:18` + environment variables, from-source with the `dev` profile); CHANGELOG `[0.2.0]`
+  in the v0.1.0 style (features, issues found during development, known limitations); Phase 3 refined.
+- Release steps: version `0.2.0` → full `verify` → verification from a fresh clone → tag `v0.2.0` → GitHub
+  release with `baatcheet-web.jar`, the two Phase 1 jars and `SHA256SUMS.txt` → `0.3.0-SNAPSHOT`.
 
-- Went well:
-- To change:
-- Estimate vs actual:
+---
+
+## Phase gate (08-roadmap §5) — 2026-11-30
+
+- [x] All MUST requirements of the phase are implemented and have tests — FR-201…FR-214 and the Phase 2 NFRs
+      ([traceability](../specs/07-testing-strategy.md#phase-2-traceability-t214)); every 06-security §5 test case
+      for Phase 2 is automated.
+- [x] Spec documents updated to match reality — specs carry "T2.xx" notes; status *Implemented for Phases 1–2*;
+      [docs/README](../README.md) updated.
+- [x] New decisions recorded in DECISIONS.md — ADR-016 (Boot via BOM import) and ADR-017 (entities by id, SQL
+      idempotent insert). Smaller design decisions live in the task notes and specs (domain events for real-time
+      delivery, `EventPublisher` in the web module, `E_NOT_FOUND`, `SessionMessaging`, `SubscriptionRevoker`,
+      per-instance rate limits).
+- [x] Next phase's task file refined — [phase-3.md](phase-3.md) gate notes: versions checked, Phase 2 carry-overs.
+- [x] Retrospective — below.
+
+## Retrospective
+
+- **Went well**
+  - Integration tests against the real thing — PostgreSQL in Testcontainers, a real STOMP client over a real
+    WebSocket, the real security chain — found what unit tests could not: Spring swallowing an auth error
+    (T2.08), Spring 7.1 dropping messages to a second tab (T2.09), a 500 on concurrent joins (T2.09).
+  - Reading the framework's source when behaviour surprised us (Spring messaging, Logback init, stompjs) gave
+    exact causes instead of guesses, and small, documented work-arounds.
+  - The phase-1 lesson "run the real app early" turned into an automated browser smoke test; its screenshots
+    found a layout bug, and it now also kills and restarts the server.
+  - ArchUnit as a design check: the cycle rule found three real dependency cycles in seconds.
+- **To change**
+  - Write the cross-cutting rules (rate limits, log masking, ArchUnit cycles) earlier: added at the end, they
+    forced moves of code that had been written on top of the wrong dependencies.
+  - Check the Definition of Done at the *start* of the last task, not at the gate (Swagger UI was nearly missed).
+  - Some tests wait for "nothing arrives" (1 s quiet periods); `MessagingIT` takes ~20–50 s. Consider shorter,
+    event-driven negative checks in Phase 3.
+  - Membership changes that must reach clients who are *not yet* subscribed (being added to a private room) need
+    the Phase 3 notification queue.
+- **Estimate vs actual:** estimated ~20 working days; built in AI-assisted sessions on 2026-11-29/30. As in
+  Phase 1, keep the estimates for solo planning and record actuals again for Phase 3.

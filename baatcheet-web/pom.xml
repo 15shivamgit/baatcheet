@@ -7,7 +7,7 @@
   <parent>
     <groupId>dev.baatcheet</groupId>
     <artifactId>baatcheet-parent</artifactId>
-    <version>0.2.0-SNAPSHOT</version>
+    <version>0.2.0</version>
   </parent>
 
   <artifactId>baatcheet-web</artifactId>
@@ -17,6 +17,8 @@
   <properties>
     <!-- Default when JaCoCo is skipped, so @{argLine} below always resolves -->
     <argLine/>
+    <!-- Not in the Spring Boot BOM; 3.2.x is built against Spring Boot 4.2 (checked 2026-11-30) -->
+    <springdoc.version>3.2.1</springdoc.version>
   </properties>
 
   <!--
@@ -54,6 +56,12 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+    <!-- OpenAPI document + Swagger UI (05-api §1); switched on in the dev profile only -->
+    <dependency>
+      <groupId>org.springdoc</groupId>
+      <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+      <version>${springdoc.version}</version>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
