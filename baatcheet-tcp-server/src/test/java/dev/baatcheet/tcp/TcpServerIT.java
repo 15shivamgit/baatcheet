@@ -239,9 +239,11 @@ class TcpServerIT {
     int port = start(config(2, 100, Duration.ofSeconds(30), 1000));
     TestClient first = TestClient.connect(port);
     first.expect("WELCOME baatcheet 1");
-    try (TestClient second = TestClient.connect(port);
-        TestClient third = TestClient.connect(port)) {
+    // Connect one at a time: admission runs on a virtual thread per socket (ADR-015), so of two
+    // simultaneous connections either may win the last slot. Found by Linux CI.
+    try (TestClient second = TestClient.connect(port)) {
       second.expect("WELCOME baatcheet 1");
+      TestClient third = TestClient.connect(port);
       third.expect("ERR E_SERVER_FULL Server is full; try again later");
       third.expect("BYE server-full");
       third.expectClosed();
@@ -258,11 +260,13 @@ class TcpServerIT {
   @DisplayName("06-security: per-IP connection limit")
   void perIpLimit() throws IOException {
     int port = start(config(100, 1, Duration.ofSeconds(30), 1000));
-    try (TestClient first = TestClient.connect(port);
-        TestClient second = TestClient.connect(port)) {
-      first.expect("WELCOME baatcheet 1");
-      second.expect("ERR E_SERVER_FULL Too many connections from your address");
-      second.expect("BYE server-full");
+    try (TestClient first = TestClient.connect(port)) {
+      first.expect(
+          "WELCOME baatcheet 1"); // admitted before the second one connects (see serverFull)
+      try (TestClient second = TestClient.connect(port)) {
+        second.expect("ERR E_SERVER_FULL Too many connections from your address");
+        second.expect("BYE server-full");
+      }
     }
   }
 
