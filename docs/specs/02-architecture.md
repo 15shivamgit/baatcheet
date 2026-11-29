@@ -320,7 +320,7 @@ because history is in PostgreSQL — on reconnect the client re-fetches messages
 | Concern | Approach |
 |---|---|
 | **Errors** | Core throws `ChatException(ErrorCode, message)`. TCP maps to `ERR <code> <message>`; REST maps to RFC 9457 Problem Details with `code`; STOMP sends to `/user/queue/errors`. One `ErrorCode` enum, three renderings. |
-| **Logging** | SLF4J; MDC keys `session`, `user`, `room`. INFO: connect/disconnect, register, join/leave, startup/shutdown. DEBUG: commands. Never log message content, passwords or tokens at INFO+. |
+| **Logging** | SLF4J; MDC keys `session`, `user` (set on each connection's reader and writer threads). INFO: connect/disconnect, register/rename, join/leave, startup/shutdown summary. WARN: slow consumer. DEBUG: command *type* only. Message content, command arguments, `/quit` texts, passwords and tokens are never logged (verified by `LoggingIT`). Phase 1 writes to the console and to `logs/baatcheet-tcp.log` (rolls daily and at 10 MB, 7 days, 100 MB cap; directory via `-Dbaatcheet.log.dir`; `baatcheet.log.*` properties are reserved for logging and ignored by `ServerConfig`). |
 | **Time** | All timestamps are `Instant` in UTC, rendered ISO-8601 with milliseconds (`2026-11-29T10:15:30.123Z`). Inject `java.time.Clock` for testability. |
 | **IDs** | Phase 1 session ids: monotonic `long` from `AtomicLong`. Phase 2+ database ids: `BIGINT GENERATED ALWAYS AS IDENTITY` (ADR-013). |
 | **Configuration** | Phase 1: properties file + CLI args. Phase 2+: Spring `application.yml` + env vars; secrets only via env vars. |

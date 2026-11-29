@@ -33,6 +33,7 @@ public record ServerConfig(
     Duration shutdownGrace) {
 
   private static final String PREFIX = "baatcheet.";
+  private static final String LOGGING_PREFIX = "baatcheet.log.";
 
   /** Defaults; keys without the {@code baatcheet.} prefix. Insertion order is used in errors. */
   private static final Map<String, String> DEFAULTS = defaults();
@@ -74,7 +75,8 @@ public record ServerConfig(
     }
     Map<String, String> fromSystem = new LinkedHashMap<>();
     for (String name : systemProperties.stringPropertyNames()) {
-      if (name.startsWith(PREFIX)) {
+      // baatcheet.log.* belongs to the logging configuration (logback.xml), not to the server.
+      if (name.startsWith(PREFIX) && !name.startsWith(LOGGING_PREFIX)) {
         fromSystem.put(name.substring(PREFIX.length()), systemProperties.getProperty(name));
       }
     }

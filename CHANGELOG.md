@@ -26,8 +26,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   `ServerConfig`, runnable shaded jar. Unit tests plus 12 socket-level integration tests.
 - T1.11: terminal client (`baatcheet-cli-client`): readable, colourised output with sanitized
   network text, auto-ping with hidden replies, `/quit` on end of input, runnable shaded jar.
+- T1.12: `ServerStats` (connections, messages, 60-second message rate) and a full `/stats`
+  reply; INFO/WARN/DEBUG logging with session and nickname MDC that never contains message
+  content; rolling log file `logs/baatcheet-tcp.log`.
 
 ### Fixed
 - A UTF-8 byte order mark before the first line (sent by Windows PowerShell pipes) no longer
   turns the first command into chat text (client and server).
 - Flaky slow-consumer integration test: the flooding client now paces itself.
+- `-Dbaatcheet.log.dir=…` no longer stops the server from starting (`baatcheet.log.*` is
+  reserved for logging).

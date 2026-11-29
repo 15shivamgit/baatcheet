@@ -30,7 +30,7 @@ rooms, private messages, robust limits, graceful shutdown, and a stress test pro
 | T1.08 | Connection writer: outbound queue, slow-consumer policy | M3 | ✅ 2026-11-29 |
 | T1.09 | Command handler: wire all commands | M3 | ✅ 2026-11-29 |
 | T1.11 | CLI client | M3 | ✅ 2026-11-29 |
-| T1.12 | Logging with MDC + `/stats` | M4 | ☐ |
+| T1.12 | Logging with MDC + `/stats` | M4 | ✅ 2026-11-29 |
 | T1.13 | Integration tests + architecture rules | M4 | ☐ |
 | T1.14 | Stress test & measurements | M4 | ☐ |
 | T1.15 | Packaging, README, release `v0.1.0` | M4 | ☐ |
@@ -373,7 +373,24 @@ These four tasks were built on one branch because none is runnable without the o
 3. `ServerStats` with `LongAdder`s (connections, messages) and a 60-slot ring buffer for msg/s; `/stats` command.
 
 **Acceptance**
-- [ ] Log lines show session id and nickname; no message content at INFO.
+- [x] Log lines show session id and nickname; no message content at INFO. *(Stricter than asked: `LoggingIT`
+      captures every event, DEBUG included, and asserts that room messages, PMs and `/quit` texts never appear.)*
+
+**Notes (done 2026-11-29):**
+- `ServerStats`: `LongAdder` totals (connections, rejected, messages), active-connection gauge, and a 60-slot
+  ring buffer for the message rate (each slot remembers its second, so stale slots need no cleaner; guarded by a
+  small lock → exact counts, tested with 100 threads × 1,000 messages). Monotonic `LongSupplier` time source.
+- `/stats` → `uptime=1h02m05s sessions=2 rooms=3 messages=120 msgRate=0.4/s`. Only accepted messages count
+  (rejected or rate-limited ones do not).
+- Logging: INFO for register/rename/join/leave and a shutdown summary; WARN for slow consumers; DEBUG for the
+  command type. `/leave` logs the *validated* room name, never the raw argument (log injection). MDC `user` is
+  updated right after `/nick`, so the auto-join line already carries the name. Writer threads set MDC too.
+- `logback.xml`: console + rolling file `logs/baatcheet-tcp.log` (daily and 10 MB, 7 days, 100 MB cap),
+  directory via `-Dbaatcheet.log.dir`.
+- **Bug found in manual testing:** `-Dbaatcheet.log.dir=…` made the server refuse to start, because
+  `ServerConfig` treated every `baatcheet.*` system property as a server setting. `baatcheet.log.*` is now
+  reserved for logging (test added).
+- Result: 6 `ServerStatsTest` + 1 `LoggingIT` + updated `CommandHandlerTest`; 5/5 repeated IT runs green.
 
 ---
 

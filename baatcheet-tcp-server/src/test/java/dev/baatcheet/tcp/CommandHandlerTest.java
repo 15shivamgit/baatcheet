@@ -12,10 +12,12 @@ import dev.baatcheet.protocol.ServerLine;
 import dev.baatcheet.protocol.ServerLineCodec;
 import dev.baatcheet.protocol.command.CommandType;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +33,9 @@ class CommandHandlerTest {
   private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
   private final DefaultChatService chat =
       new DefaultChatService(clock, RateLimit.UNLIMITED, System::nanoTime);
-  private final CommandHandler handler = new CommandHandler(chat, clock, () -> "sessions=42");
+  private final AtomicLong nanos = new AtomicLong();
+  private final ServerStats stats = new ServerStats(nanos::get);
+  private final CommandHandler handler = new CommandHandler(chat, clock, stats);
 
   /** Records what would be written to the socket, in order. */
   private static final class FakeClient implements SessionSink, Responder {
@@ -214,10 +218,22 @@ class CommandHandlerTest {
   @DisplayName("FR-113/119: /quit with reason, /stats")
   void quitAndStats() {
     FakeClient alice = registered("alice");
+    nanos.addAndGet(Duration.ofSeconds(3725).toNanos()); // 1h 02m 05s of uptime
+
+    for (int i = 0; i < 4; i++) {
+      handle(alice, "hi " + i);
+    }
+    handle(alice, "/me waves");
+    handle(alice, "/msg alice note to self");
+    handle(alice, "x".repeat(2001)); // rejected: not counted
+    alice.drain();
+
     handle(alice, "/stats");
     handle(alice, "/quit see you");
 
-    assertThat(alice.drain()).containsExactly("SYS sessions=42");
+    // 6 accepted messages in the last minute -> 0.1/s; no real connections in this unit test
+    assertThat(alice.drain())
+        .containsExactly("SYS uptime=1h02m05s sessions=0 rooms=1 messages=6 msgRate=0.1/s");
     assertThat(alice.quitReason).isEqualTo("see you");
   }
 

@@ -71,6 +71,12 @@ Run from the repository root (`d:\Code\java-project`). On Windows use `.\mvnw.cm
 | Phase 2: run the web app | `.\mvnw.cmd -pl baatcheet-web spring-boot:run -Dspring-boot.run.profiles=dev` |
 | Phase 3: whole stack | `docker compose up --build` (add `--profile observability` for Prometheus/Grafana) |
 
+### Server logs (Phase 1)
+
+The TCP server logs to the console and to `logs/baatcheet-tcp.log` in the current directory (rotated daily and at
+10 MB, 7 days kept). Choose another directory with `java -Dbaatcheet.log.dir=D:\baatcheet-logs -jar …`
+(the `-D` option must come **before** `-jar`).
+
 ## 6. Environment variables (Phase 2+)
 
 Copy `.env.example` to `.env` (never commit `.env`).

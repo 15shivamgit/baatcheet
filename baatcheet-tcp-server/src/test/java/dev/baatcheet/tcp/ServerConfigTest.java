@@ -74,6 +74,14 @@ class ServerConfigTest {
   }
 
   @Test
+  @DisplayName("baatcheet.log.* system properties belong to logging and are ignored here")
+  void loggingPropertiesAreNotServerSettings() {
+    Properties system = new Properties();
+    system.setProperty("baatcheet.log.dir", "/var/log/baatcheet"); // found in manual testing
+    assertThat(load(system)).isEqualTo(ServerConfig.defaultConfig());
+  }
+
+  @Test
   void malformedArgumentsFail() {
     assertThatIllegalArgumentException()
         .isThrownBy(() -> load(new Properties(), "port=6000"))

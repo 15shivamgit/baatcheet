@@ -133,11 +133,15 @@ final class ClientConnection implements SessionSink, Responder {
           awaitWriter(WRITER_GRACE);
           closeSocket();
         });
-    // NFR-07: a /quit message is user content, so only standard reasons are logged verbatim.
-    log.info(
-        "Session {} closing: {}",
-        session.id(),
-        STANDARD_REASONS.contains(reason) ? reason : "quit (custom message)");
+    if (MemberLeft.SLOW_CONSUMER.equals(reason)) {
+      log.warn("Session {} disconnected: outbound queue full (slow consumer)", session.id());
+    } else {
+      // NFR-07: a /quit message is user content, so only standard reasons are logged verbatim.
+      log.info(
+          "Session {} closing: {}",
+          session.id(),
+          STANDARD_REASONS.contains(reason) ? reason : "quit (custom message)");
+    }
   }
 
   // ---- Responder (called by the CommandHandler on the reader thread) ----
@@ -226,6 +230,7 @@ final class ClientConnection implements SessionSink, Responder {
   }
 
   private void writeLoop() {
+    MDC.put("session", Long.toString(session.id())); // MDC is per thread: set it here too
     try {
       Writer out =
           new BufferedWriter(

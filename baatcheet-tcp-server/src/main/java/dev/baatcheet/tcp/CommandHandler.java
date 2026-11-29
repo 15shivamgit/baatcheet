@@ -15,9 +15,13 @@ import dev.baatcheet.protocol.ServerLine;
 import dev.baatcheet.protocol.command.Command;
 import dev.baatcheet.protocol.command.CommandType;
 import java.time.Clock;
+import java.time.Duration;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 
 /**
  * Turns one client line into {@link ChatService} calls and direct responses (T1.09,
@@ -25,20 +29,22 @@ import java.util.function.Supplier;
  *
  * <p>Events caused by a command (e.g. {@code JOINED}, {@code MSG}) reach the client through its
  * {@code SessionSink}; only responses with no natural event ({@code OK}, {@code ERR}, {@code WHO},
- * {@code ROOMS}, {@code PONG}, help) are sent here. Rule violations become {@code ERR <code>
- * <message>}. Thread-safe (stateless apart from its collaborators); called by each connection's
- * reader thread.
+ * {@code ROOMS}, {@code PONG}, help, stats) are sent here. Rule violations become {@code ERR <code>
+ * <message>}.
+ *
+ * <p>Logging (NFR-07): registrations, renames, joins and leaves at INFO; the command <em>type</em>
+ * at DEBUG. Message text and command arguments are never logged. Thread-safe (stateless apart from
+ * its collaborators); called by each connection's reader thread.
  */
 final class CommandHandler {
 
+  private static final Logger log = LoggerFactory.getLogger(CommandHandler.class);
+
   private final ChatService chat;
   private final Clock clock;
-  private final Supplier<String> stats;
+  private final ServerStats stats;
 
-  /**
-   * @param stats produces the text of the {@code /stats} reply
-   */
-  CommandHandler(ChatService chat, Clock clock, Supplier<String> stats) {
+  CommandHandler(ChatService chat, Clock clock, ServerStats stats) {
     this.chat = Objects.requireNonNull(chat, "chat");
     this.clock = Objects.requireNonNull(clock, "clock");
     this.stats = Objects.requireNonNull(stats, "stats");
@@ -48,11 +54,15 @@ final class CommandHandler {
     try {
       Optional<Command> command = CommandParser.parse(line);
       if (command.isPresent()) {
+        log.debug("Command {}", command.get().getClass().getSimpleName());
         dispatch(session, command.get(), out);
       }
     } catch (CommandParseException e) {
       out.send(new ServerLine.Err(e.code(), e.getMessage()));
     } catch (ChatException e) {
+      if (e.code() == ErrorCode.E_RATE_LIMITED) {
+        log.debug("Rate limited");
+      }
       out.send(new ServerLine.Err(e.code().code(), e.getMessage()));
     }
   }
@@ -63,15 +73,27 @@ final class CommandHandler {
     }
     switch (command) {
       case Command.Nick(var name) -> nick(session, name, out);
-      case Command.Join(var room) -> {
-        if (chat.join(session, room) == JoinResult.SWITCHED) {
-          out.send(ok("JOIN", RoomName.parse(room).value()));
-        } // JOINED arrives as an event otherwise
+      case Command.Join(var room) -> join(session, room, out);
+      case Command.Leave(var room) -> {
+        // Log the validated name, never the raw argument (log injection).
+        String name =
+            room.map(r -> RoomName.parse(r).value())
+                .orElseGet(() -> session.activeRoom().map(RoomName::value).orElse("-"));
+        chat.leave(session, room);
+        log.info("Left {}", name);
       }
-      case Command.Leave(var room) -> chat.leave(session, room);
-      case Command.Say(var text) -> chat.say(session, text);
-      case Command.Me(var action) -> chat.action(session, action);
-      case Command.Msg(var to, var text) -> chat.privateMessage(session, to, text);
+      case Command.Say(var text) -> {
+        chat.say(session, text);
+        stats.messageSent();
+      }
+      case Command.Me(var action) -> {
+        chat.action(session, action);
+        stats.messageSent();
+      }
+      case Command.Msg(var to, var text) -> {
+        chat.privateMessage(session, to, text);
+        stats.messageSent();
+      }
       case Command.Rooms() ->
           out.send(
               new ServerLine.RoomsList(
@@ -86,17 +108,50 @@ final class CommandHandler {
       }
       case Command.Help() -> help(out);
       case Command.Ping() -> out.send(new ServerLine.Pong(clock.instant()));
-      case Command.Stats() -> out.send(new ServerLine.Sys(stats.get()));
+      case Command.Stats() -> out.send(new ServerLine.Sys(describeStats(session)));
       case Command.Quit(var reason) -> out.quit(reason.orElse("quit"));
     }
   }
 
   private void nick(Session session, String name, Responder out) {
+    Optional<Nickname> before = session.nickname();
     NickResult result = chat.setNickname(session, name);
-    out.send(ok("NICK", session.nickname().orElseThrow().value()));
-    if (result == NickResult.REGISTERED) {
-      chat.join(session, RoomName.GENERAL.value()); // FR-103, after OK NICK as in §1.5
+    Nickname now = session.nickname().orElseThrow();
+    MDC.put("user", now.value()); // reader thread: the following log lines carry the new name
+    out.send(ok("NICK", now.value()));
+    switch (result) {
+      case REGISTERED -> {
+        log.info("Registered as {}", now.value());
+        join(session, RoomName.GENERAL.value(), out); // FR-103, after OK NICK as in §1.5
+      }
+      case CHANGED -> log.info("Renamed {} -> {}", before.orElseThrow().value(), now.value());
+      case UNCHANGED -> {}
     }
+  }
+
+  private void join(Session session, String room, Responder out) {
+    String name = RoomName.parse(room).value();
+    if (chat.join(session, room) == JoinResult.SWITCHED) {
+      out.send(ok("JOIN", name));
+    } else {
+      log.info("Joined {}", name); // JOINED itself arrives as an event
+    }
+  }
+
+  /** FR-119: {@code uptime=0h05m12s sessions=2 rooms=3 messages=120 msgRate=0.4/s}. */
+  private String describeStats(Session session) {
+    ServerStats.Snapshot s = stats.snapshot();
+    Duration up = s.uptime();
+    return String.format(
+        Locale.ROOT,
+        "uptime=%dh%02dm%02ds sessions=%d rooms=%d messages=%d msgRate=%.1f/s",
+        up.toHours(),
+        up.toMinutesPart(),
+        up.toSecondsPart(),
+        s.activeConnections(),
+        chat.listRooms(session).size(),
+        s.messages(),
+        s.messagesPerSecond());
   }
 
   private static void help(Responder out) {

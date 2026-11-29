@@ -13,7 +13,6 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -44,7 +43,7 @@ public final class TcpChatServer implements AutoCloseable {
   private final ConcurrentMap<InetAddress, Integer> connectionsPerIp = new ConcurrentHashMap<>();
   private final Set<ClientConnection> connections = ConcurrentHashMap.newKeySet();
   private final AtomicBoolean running = new AtomicBoolean();
-  private final Instant startedAt;
+  private final ServerStats stats = new ServerStats(System::nanoTime);
   private volatile ServerSocket serverSocket;
   private volatile Thread acceptThread;
 
@@ -52,8 +51,7 @@ public final class TcpChatServer implements AutoCloseable {
     this.config = Objects.requireNonNull(config, "config");
     this.chat = Objects.requireNonNull(chat, "chat");
     this.connectionPermits = new Semaphore(config.maxConnections());
-    this.startedAt = clock.instant();
-    this.handler = new CommandHandler(chat, clock, () -> stats(clock));
+    this.handler = new CommandHandler(chat, clock, stats);
   }
 
   /** Binds the port and starts accepting; returns immediately. */
@@ -109,7 +107,13 @@ public final class TcpChatServer implements AutoCloseable {
         connection.forceClose();
       }
     }
-    log.info("Shutdown complete");
+    ServerStats.Snapshot s = stats.snapshot();
+    log.info(
+        "Shutdown complete: uptime={} connections={} rejected={} messages={}",
+        s.uptime(),
+        s.totalConnections(),
+        s.rejectedConnections(),
+        s.messages());
   }
 
   @Override
@@ -143,6 +147,7 @@ public final class TcpChatServer implements AutoCloseable {
     InetAddress ip = socket.getInetAddress();
 
     if (!connectionPermits.tryAcquire()) {
+      stats.connectionRejected();
       reject(socket, "Server is full; try again later");
       return;
     }
@@ -150,6 +155,7 @@ public final class TcpChatServer implements AutoCloseable {
     if (fromThisIp > config.maxConnectionsPerIp()) {
       releaseIp(ip);
       connectionPermits.release();
+      stats.connectionRejected();
       reject(socket, "Too many connections from your address");
       return;
     }
@@ -162,8 +168,10 @@ public final class TcpChatServer implements AutoCloseable {
             connections.remove(holder[0]);
             releaseIp(ip);
             connectionPermits.release();
+            stats.connectionClosed();
           }
         };
+    stats.connectionOpened();
     ClientConnection connection = new ClientConnection(socket, chat, handler, config, onClosed);
     holder[0] = connection;
     connections.add(connection);
@@ -191,13 +199,6 @@ public final class TcpChatServer implements AutoCloseable {
           }
         });
     log.warn("Rejected connection from {}: {}", socket.getRemoteSocketAddress(), message);
-  }
-
-  private String stats(Clock clock) {
-    Duration uptime = Duration.between(startedAt, clock.instant());
-    return "uptime=%dh%02dm%02ds sessions=%d"
-        .formatted(
-            uptime.toHours(), uptime.toMinutesPart(), uptime.toSecondsPart(), connections.size());
   }
 
   private static void closeQuietly(AutoCloseable closeable) {

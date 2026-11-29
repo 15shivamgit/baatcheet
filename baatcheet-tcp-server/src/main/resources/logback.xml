@@ -1,10 +1,32 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Console logging for the TCP server. MDC: session id and nickname (NFR-07).
-     Message content is never logged at INFO or above. -->
+<!--
+  Logging for the TCP server (NFR-07, docs/guides/coding-conventions.md §4).
+  MDC: session id / nickname, set per connection thread. Message content is never logged at INFO+.
+  Log directory: -Dbaatcheet.log.dir=... (default ./logs). Files roll daily and at 10 MB,
+  kept for 7 days, at most 100 MB in total.
+-->
 <configuration>
+  <property name="LOG_DIR" value="${baatcheet.log.dir:-logs}"/>
+  <property name="PATTERN"
+            value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{session:--}/%X{user:--}] %logger{20} - %msg%n"/>
+
   <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
     <encoder>
       <pattern>%d{HH:mm:ss.SSS} %-5level [%X{session:--}/%X{user:--}] %logger{20} - %msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>${LOG_DIR}/baatcheet-tcp.log</file>
+    <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+      <fileNamePattern>${LOG_DIR}/baatcheet-tcp.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+      <maxFileSize>10MB</maxFileSize>
+      <maxHistory>7</maxHistory>
+      <totalSizeCap>100MB</totalSizeCap>
+    </rollingPolicy>
+    <encoder>
+      <pattern>${PATTERN}</pattern>
+      <charset>UTF-8</charset>
     </encoder>
   </appender>
 
@@ -12,5 +34,6 @@
 
   <root level="WARN">
     <appender-ref ref="CONSOLE"/>
+    <appender-ref ref="FILE"/>
   </root>
 </configuration>

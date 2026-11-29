@@ -42,7 +42,7 @@ To send a message that starts with `/`, prefix it with another slash: `//shrug` 
 | who | `/who [#room]` | no | `WHO #room alice bob carol` (sorted, case-insensitive) | E_ROOM_NOT_FOUND, E_NO_ACTIVE_ROOM | FR-109 |
 | help | `/help` | yes | one or more `SYS <usage line>` lines, ending with `OK HELP` | — | FR-112 |
 | ping | `/ping` | yes | `PONG <ts>` | — | FR-114 |
-| stats | `/stats` | no | `SYS uptime=3h12m sessions=42 rooms=7 msgRate=12.5/s` | — | FR-119 |
+| stats | `/stats` | no | `SYS uptime=3h12m05s sessions=42 rooms=7 messages=1830 msgRate=12.5/s` (rate = average over the last 60 s) | — | FR-119 |
 | quit | `/quit [reason]` | yes | `BYE <reason or "quit">`, then the server closes the socket | — | FR-113 |
 
 Unknown command → `ERR E_UNKNOWN_COMMAND Unknown command '/foo'. Try /help`.
