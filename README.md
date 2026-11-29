@@ -1,5 +1,9 @@
 # Baatcheet
 
+[![CI](https://github.com/15shivamgit/baatcheet/actions/workflows/ci.yml/badge.svg)](https://github.com/15shivamgit/baatcheet/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/15shivamgit/baatcheet)](https://github.com/15shivamgit/baatcheet/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **A real-time chat server in Java 25, built in three phases — from a raw socket to a horizontally scalable system.**
 
 *Baatcheet* (बातचीत) is Hindi for *conversation*.
@@ -15,7 +19,11 @@ The project is **spec-driven**: requirements, architecture, protocol, decisions 
 
 ## Quick start
 
-Requirements: **JDK 25** ([setup guide](docs/guides/setup.md)). Maven is not needed — the wrapper downloads it.
+**Without building:** download `baatcheet-tcp-server.jar` and `baatcheet-cli-client.jar` from the
+[latest release](https://github.com/15shivamgit/baatcheet/releases/latest) and run them with JDK 25 as below.
+
+**From source:** requires **JDK 25** ([setup guide](docs/guides/setup.md)). Maven is not needed — the wrapper
+downloads it.
 
 ```powershell
 .\mvnw.cmd package                                         # build + run all tests (./mvnw on macOS/Linux)
@@ -97,4 +105,9 @@ More: [architecture](docs/specs/02-architecture.md) · [decisions](docs/specs/DE
 ```
 
 See [spec-driven workflow](docs/guides/spec-driven-workflow.md) and [coding conventions](docs/guides/coding-conventions.md).
+Every push runs the same `verify` on Linux and Windows in [GitHub Actions](.github/workflows/ci.yml).
 Release notes: [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Shivam Kumar

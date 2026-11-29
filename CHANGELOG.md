@@ -7,6 +7,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 Phase 2 (Spring Boot web chat) — see [docs/tasks/phase-2.md](docs/tasks/phase-2.md).
 
+### Added
+- MIT license.
+- GitHub Actions CI: `./mvnw verify` on Linux and Windows for every push and pull request.
+- GitHub release page for v0.1.0 with the runnable jars and SHA-256 checksums.
+
 ## [0.1.0] - 2026-11-29
 
 First release: **Phase 1 — pure-Java TCP chat server and terminal client.**
