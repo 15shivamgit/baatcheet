@@ -11,7 +11,7 @@
 | Auth | `Authorization: Bearer <jwt>` on every endpoint except `/auth/register`, `/auth/login`, `/actuator/health/**` |
 | Timestamps | ISO-8601 UTC strings (`2026-11-29T10:15:30.120Z`) |
 | IDs in URLs | Public identifiers: room `slug`, `username`, numeric message `id` |
-| Errors | **RFC 9457 Problem Details** (`application/problem+json`) with an extra `code` field from the shared error-code list ([04-protocol §1.4](04-protocol.md#14-error-codes-shared-across-all-phases)) |
+| Errors | **RFC 9457 Problem Details** (`application/problem+json`) with an extra `code` field from the shared error-code list ([04-protocol §1.4](04-protocol.md#14-error-codes-shared-across-all-phases)). `type` is `urn:baatcheet:error:<CODE>` (a URN, so it never points at a domain we do not own); `title` is the HTTP reason phrase. Validation failures add `errors: [{field, message}]`. |
 | Validation | Jakarta Bean Validation on request records; failures → 400 with `errors[]` |
 | Pagination | Keyset (cursor) pagination on message ids; never `OFFSET` for messages |
 | Documentation | springdoc-openapi generates `/v3/api-docs` and Swagger UI at `/swagger-ui.html` (dev profile only) |
@@ -23,8 +23,8 @@ HTTP/1.1 409 Conflict
 Content-Type: application/problem+json
 
 {
-  "type": "https://baatcheet.dev/errors/E_NICK_TAKEN",
-  "title": "Username already taken",
+  "type": "urn:baatcheet:error:E_NICK_TAKEN",
+  "title": "Conflict",
   "status": 409,
   "detail": "Username 'alice' is already in use",
   "instance": "/api/v1/auth/register",

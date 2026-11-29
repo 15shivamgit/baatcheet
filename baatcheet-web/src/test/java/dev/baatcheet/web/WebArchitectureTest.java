@@ -33,6 +33,18 @@ class WebArchitectureTest {
   static final ArchRule noStandardStreams =
       GeneralCodingRules.NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS;
 
+  /**
+   * Controllers are thin: they call services, never repositories or entities (06-security §3.6).
+   */
+  @ArchTest
+  static final ArchRule controllersDoNotTouchPersistence =
+      noClasses()
+          .that()
+          .areAnnotatedWith(org.springframework.web.bind.annotation.RestController.class)
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("dev.baatcheet.web.persistence..");
+
   /** Constructor injection only (coding conventions §3.8). Empty is fine until fields exist. */
   @ArchTest
   static final ArchRule noFieldInjection =

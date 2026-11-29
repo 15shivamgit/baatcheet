@@ -16,6 +16,9 @@ Phase 2 (Spring Boot web chat) — see [docs/tasks/phase-2.md](docs/tasks/phase-
 - T2.02: Flyway `V1__init.sql` (users, rooms, room_members, messages), JPA entities that reference
   each other by id (ADR-017), Spring Data repositories with keyset pagination, idempotent message
   insert (`ON CONFLICT … RETURNING`), 13 persistence tests on PostgreSQL 18.
+- T2.03: accounts — `POST /api/v1/auth/register`, `POST /api/v1/auth/login` (HS256 JWT, 60 min),
+  `GET /api/v1/users/me`, `GET /api/v1/users/{username}`; BCrypt (cost 12), uniform login errors with a
+  dummy-hash check, fail-fast JWT secret, RFC 9457 errors with `code`; 26 new tests incl. token attacks.
 
 ## [0.1.0] - 2026-11-29
 

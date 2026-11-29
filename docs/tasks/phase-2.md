@@ -37,7 +37,7 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 |---|---|---|---|
 | T2.01 | `baatcheet-web` module + Postgres via Docker Compose | M5 | ✅ 2026-11-29 |
 | T2.02 | Flyway schema, JPA entities, repositories | M5 | ✅ 2026-11-29 |
-| T2.03 | Auth: register, login, JWT, security filter chain | M5 | ☐ |
+| T2.03 | Auth: register, login, JWT, security filter chain | M5 | ✅ 2026-11-29 |
 | T2.04 | Rooms REST API | M5 | ☐ |
 | T2.05 | WebSocket + STOMP configuration | M6 | ☐ |
 | T2.06 | STOMP CONNECT authentication | M6 | ☐ |
@@ -101,6 +101,21 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 - `JwtService` (issue with `NimbusJwtEncoder`, validate via resource-server `JwtDecoder`), secret from env, fail fast.
 - Register uses core `Nickname` validation; BCrypt via `DelegatingPasswordEncoder`; uniform login errors; dummy hash.
 - **Accept:** tests for 201/409/400 register, 200/401 login, 401 on protected endpoint without/with tampered token.
+  ✅ *(`AuthIT`: 17 tests through the real filter chain on PostgreSQL — plus expired, foreign-issuer, foreign-key
+  and `alg: none` tokens; `AuthServiceTest`: dummy-hash check for unknown/invalid users; `JwtPropertiesTest`:
+  fail-fast secret rules; `WebApplicationIT`: 401 body over real HTTP.)*
+
+**Notes (done 2026-11-29):**
+- Starters added: `spring-boot-starter-security`, `spring-boot-starter-security-oauth2-resource-server` (+ `*-test`).
+  Spring Security 7.2.
+- `JwtProperties` record: secret ≥ 32 bytes or startup fails; `toString` masks it. Dev profile has a public
+  dev-only secret; tests use their own and BCrypt cost 4 (`src/test/resources/application.properties`).
+- `ApiExceptionHandler` (`@Order(HIGHEST_PRECEDENCE)`, otherwise Boot's own Problem Details handler answered
+  validation errors without `code`); `ProblemAuthenticationEntryPoint` for 401s; `type` is a `urn:` (05-api).
+- Password hashing runs outside DB transactions; concurrent duplicate registration is caught via the unique key.
+- Found by running the real app: `createdAt` came back with nanoseconds on register but microseconds on read →
+  timestamps are truncated to milliseconds. Request/response records mask passwords and tokens in `toString`.
+- New ArchUnit rule: `@RestController` classes never depend on `web.persistence`.
 
 ## T2.04 — Rooms REST API
 **Refs:** FR-204, FR-205, FR-206, FR-211, FR-214, [05-api §2.2](../specs/05-api.md#22-rooms)

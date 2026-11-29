@@ -54,10 +54,23 @@ class WebApplicationIT {
   }
 
   @Test
-  @DisplayName("only health and info are exposed over HTTP")
+  @DisplayName("other actuator endpoints are neither public nor exposed (401 before 404)")
   void otherActuatorEndpointsAreHidden() throws Exception {
-    assertThat(get("/actuator/env").statusCode()).isEqualTo(404);
-    assertThat(get("/actuator/beans").statusCode()).isEqualTo(404);
+    assertThat(get("/actuator/env").statusCode()).isEqualTo(401);
+    assertThat(get("/actuator/beans").statusCode()).isEqualTo(401);
+  }
+
+  @Test
+  @DisplayName("T2.03 over real HTTP: 401 carries WWW-Authenticate and a Problem Details body")
+  void unauthorizedOverRealHttp() throws Exception {
+    HttpResponse<String> response = get("/api/v1/users/me");
+
+    assertThat(response.statusCode()).isEqualTo(401);
+    assertThat(response.headers().firstValue("WWW-Authenticate"))
+        .hasValueSatisfying(v -> assertThat(v).startsWith("Bearer"));
+    assertThat(response.headers().firstValue("Content-Type"))
+        .hasValueSatisfying(v -> assertThat(v).startsWith("application/problem+json"));
+    assertThat(response.body()).contains("\"code\":\"E_UNAUTHORIZED\"");
   }
 
   @Test

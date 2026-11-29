@@ -16,6 +16,12 @@ spring:
       enabled: false           # only the dev profile starts compose.yaml
   lifecycle:
     timeout-per-shutdown-phase: 30s
+  mvc:
+    problemdetails:
+      enabled: true            # Spring's own errors (404, 405, …) as RFC 9457 too
+
+# baatcheet.jwt.secret has no default on purpose: without BAATCHEET_JWT_SECRET (>= 32 bytes) the
+# application refuses to start (06-security §3.2). Only the dev profile below sets one.
 
 server:
   port: 8080
@@ -44,6 +50,9 @@ spring:
       enabled: true
       file: ../compose.yaml
       lifecycle-management: start-only   # keep the database running between restarts
+baatcheet:
+  jwt:
+    secret: dev-only-secret-never-use-outside-local-development   # public in git: dev only
 
 ---
 # prod: everything comes from the environment, e.g. SPRING_DATASOURCE_URL,

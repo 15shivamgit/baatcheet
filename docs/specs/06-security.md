@@ -58,11 +58,11 @@ a phase is not done until its checklist is green (NFR-05).
 
 ### 3.1 Passwords
 
-- [ ] Hash with BCrypt (cost 12) through Spring Security's `DelegatingPasswordEncoder` (stores `{bcrypt}` prefix,
+- [x] Hash with BCrypt (cost 12) through Spring Security's `DelegatingPasswordEncoder` (stores `{bcrypt}` prefix,
       allowing future algorithm upgrades, e.g. Argon2).
-- [ ] Policy: 8–128 chars, no composition rules; reject the username itself as password.
-- [ ] Login errors are identical for unknown user and wrong password; login is rate limited (05-api §3).
-- [ ] Constant work for unknown users (still run a dummy hash) to avoid timing-based user enumeration.
+- [x] Policy: 8–128 chars, no composition rules; reject the username itself as password.
+- [x] Login errors are identical for unknown user and wrong password. *(Login rate limiting: T2.13.)*
+- [x] Constant work for unknown users (still run a dummy hash) to avoid timing-based user enumeration.
 
 ### 3.2 JWT access tokens (ADR-008)
 
@@ -72,7 +72,7 @@ a phase is not done until its checklist is green (NFR-05).
 | Secret | ≥ 256-bit random value from env var `BAATCHEET_JWT_SECRET`; app **fails to start** if missing or too short. Generate with `openssl rand -base64 48`. |
 | Claims | `iss=baatcheet`, `sub=<username>`, `uid=<userId>`, `iat`, `exp`, `jti` |
 | Lifetime | 60 minutes; no refresh tokens in v1 (user logs in again — refresh tokens are in PARKING-LOT) |
-| Validation | Signature, `exp` (≤ 60 s clock skew), `iss`. Implemented with Spring Security OAuth2 Resource Server (Nimbus). |
+| Validation | Signature, `exp` (≤ 60 s clock skew), `iss`. Implemented with Spring Security OAuth2 Resource Server (Nimbus). Tested: tampered payload, expired, foreign issuer, foreign key, `alg: none` → all 401 (T2.03). |
 | Storage in browser | `sessionStorage` (cleared when tab closes). Accepted XSS trade-off, mitigated by strict CSP and `textContent`-only rendering (§3.5). |
 
 ### 3.3 WebSocket authentication
@@ -102,13 +102,13 @@ a phase is not done until its checklist is green (NFR-05).
       `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`.
 - [ ] Third-party JS (`@stomp/stompjs`) is **vendored** into `static/vendor/` with a pinned version, not loaded
       from a CDN (keeps CSP `'self'`-only, no supply-chain surprise at runtime).
-- [ ] CSRF protection disabled for `/api/**` because auth is a bearer header (not cookies) — document this in code.
+- [x] CSRF protection disabled because auth is a bearer header (not cookies) — documented in `SecurityConfig`.
 - [ ] CORS: allow only configured origins.
 
 ### 3.6 Data protection
 
 - [ ] All SQL through JPA/parameterized queries — no string concatenation.
-- [ ] DTOs never contain `passwordHash`; entities are never serialized directly.
+- [x] DTOs never contain `passwordHash`; entities are never serialized directly. *(ArchUnit: controllers never touch the persistence package.)*
 - [ ] Message content, passwords and tokens are never logged at INFO or above; a log filter masks `Authorization`.
 - [ ] Database user for the app has only DML rights on its schema in the `prod` compose profile (Flyway runs with a
       migration user).
