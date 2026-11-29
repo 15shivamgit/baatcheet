@@ -24,7 +24,7 @@ public final class ErrorStatus {
           HttpStatus.BAD_REQUEST;
       case E_UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
       case E_FORBIDDEN, E_NOT_IN_ROOM -> HttpStatus.FORBIDDEN;
-      case E_ROOM_NOT_FOUND, E_NO_SUCH_USER -> HttpStatus.NOT_FOUND;
+      case E_ROOM_NOT_FOUND, E_NO_SUCH_USER, E_NOT_FOUND -> HttpStatus.NOT_FOUND;
       case E_NICK_TAKEN, E_ROOM_EXISTS -> HttpStatus.CONFLICT;
       case E_RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
       case E_SERVER_FULL, E_SLOW_CONSUMER, E_IDLE_TIMEOUT -> HttpStatus.SERVICE_UNAVAILABLE;

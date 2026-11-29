@@ -27,6 +27,7 @@ public enum ErrorCode {
   E_IDLE_TIMEOUT("Idle for too long; disconnecting"),
   E_SERVER_FULL("Server is full; try again later"),
   E_FORBIDDEN("You are not allowed to do that"),
+  E_NOT_FOUND("No such endpoint or resource"),
   E_UNAUTHORIZED("Authentication required"),
   E_INTERNAL("Internal server error");
 

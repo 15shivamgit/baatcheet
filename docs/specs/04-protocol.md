@@ -93,6 +93,7 @@ whitespace; timestamps always have exactly three fraction digits.
 | `E_IDLE_TIMEOUT` | No data received for the idle timeout; connection will be closed. |
 | `E_SERVER_FULL` | Max connections (global or per IP) reached; connection will be closed. |
 | `E_FORBIDDEN` | (P2+) Authenticated but not allowed (e.g. private room). |
+| `E_NOT_FOUND` | (P2+) Unknown REST endpoint or STOMP `/app` destination, or a resource without a more specific code. Never sent over TCP. |
 | `E_UNAUTHORIZED` | (P2+) Missing/invalid/expired token. |
 | `E_INTERNAL` | Unexpected server error (details only in server log). |
 
@@ -199,6 +200,13 @@ Clients may **not** SEND to `/topic/**` or `/queue/**` directly — rejected wit
 // ErrorEvent (→ /user/queue/errors)
 { "code": "E_RATE_LIMITED", "message": "Slow down: max 5 messages per second", "clientMsgId": "7c1e6f0a-…" }
 ```
+
+**STOMP errors (T2.12).** Two kinds, always with a code from §1.4:
+
+| Situation | Client receives | Connection |
+|---|---|---|
+| A frame is refused (subscription/send not allowed) or an `/app` handler fails | `ErrorEvent` on `/user/queue/errors` of the sending session: the rule's code (with `clientMsgId` for a refused message), `E_BAD_ARGS` for missing fields or unreadable JSON, `E_NOT_FOUND` for an unknown `/app` destination, `E_INTERNAL` (fixed text) for anything unexpected | stays open |
+| `CONNECT` without a valid token, or a frame that cannot be decoded | STOMP `ERROR` frame, header `message: <code>` (`E_UNAUTHORIZED`, `E_BAD_ARGS`; `E_INTERNAL` otherwise), short text body | closed by the server |
 
 All server → client events use the **event envelope** from
 [03-data-model §5](03-data-model.md#event-envelope-used-on-redis-and-as-stomp-payload). `data` by type:

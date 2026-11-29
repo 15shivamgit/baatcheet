@@ -39,6 +39,10 @@ Phase 2 (Spring Boot web chat) — see [docs/tasks/phase-2.md](docs/tasks/phase-
   backoff and gap fill, light/dark, usable at 360 px, keyboard and screen-reader friendly. Strict CSP and
   security headers; `@stomp/stompjs` 7.5.0 vendored with a checked hash. Browser smoke test
   `scripts/ui-smoke.mjs`.
+- T2.12: every REST and STOMP error in the documented format — new shared code `E_NOT_FOUND` for unknown
+  endpoints and STOMP destinations; Spring's own errors (405, 415, unreadable body …) and unexpected
+  failures (`500 E_INTERNAL`, no internal details) now carry `code`/`type`; STOMP handler failures and
+  undecodable frames answered with the right code; the status of every error code is tested.
 
 ### Fixed
 - A member removed from a room (or leaving it) kept receiving its real-time events until reconnecting;

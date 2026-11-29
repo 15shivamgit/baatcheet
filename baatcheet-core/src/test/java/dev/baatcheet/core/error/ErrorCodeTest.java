@@ -42,6 +42,7 @@ class ErrorCodeTest {
             "E_IDLE_TIMEOUT",
             "E_SERVER_FULL",
             "E_FORBIDDEN",
+            "E_NOT_FOUND",
             "E_UNAUTHORIZED",
             "E_INTERNAL");
   }

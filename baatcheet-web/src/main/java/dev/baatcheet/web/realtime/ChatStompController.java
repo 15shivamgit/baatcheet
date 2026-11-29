@@ -8,15 +8,9 @@ import dev.baatcheet.web.message.MessageService;
 import dev.baatcheet.web.message.SendMessage;
 import jakarta.validation.Valid;
 import java.security.Principal;
-import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.messaging.converter.MessageConversionException;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
-import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
-import org.springframework.messaging.handler.annotation.support.MethodArgumentNotValidException;
 import org.springframework.messaging.simp.annotation.SendToUser;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Controller;
@@ -28,12 +22,11 @@ import org.springframework.stereotype.Controller;
  * on {@code /user/queue/acks}; room members receive {@code message.created} on the room topic. A
  * refused message produces an {@link ErrorEvent} on {@code /user/queue/errors} carrying the
  * message's {@code clientMsgId}, so the client can mark exactly that message as failed. Replies go
- * to the sending session only, not to the user's other tabs.
+ * to the sending session only, not to the user's other tabs. Errors are rendered by {@link
+ * StompExceptionHandler}.
  */
 @Controller
 public class ChatStompController {
-
-  private static final Logger log = LoggerFactory.getLogger(ChatStompController.class);
 
   private final MessageService messages;
 
@@ -69,43 +62,13 @@ public class ChatStompController {
     }
   }
 
-  @MessageExceptionHandler
+  /**
+   * T2.12: a SEND to an {@code /app} destination nobody handles gets {@code E_NOT_FOUND} instead of
+   * silence. The most specific pattern wins, so this only catches what nothing else matched.
+   */
+  @MessageMapping("/**")
   @SendToUser(destinations = StompDestinations.USER_ERRORS, broadcast = false)
-  public ErrorEvent rejected(RejectedMessage e) {
-    return new ErrorEvent(e.code.code(), e.getMessage(), e.clientMsgId.toString());
-  }
-
-  /** Missing or invalid fields; the {@code clientMsgId} is echoed if it was readable. */
-  @MessageExceptionHandler
-  @SendToUser(destinations = StompDestinations.USER_ERRORS, broadcast = false)
-  public ErrorEvent invalid(MethodArgumentNotValidException e) {
-    String clientMsgId = null;
-    if (e.getBindingResult() != null
-        && e.getBindingResult().getTarget() instanceof SendMessage m
-        && m.clientMsgId() != null) {
-      clientMsgId = m.clientMsgId().toString();
-    }
-    return new ErrorEvent(ErrorCode.E_BAD_ARGS.code(), "Invalid message", clientMsgId);
-  }
-
-  /** Not JSON, unknown {@code type} (e.g. {@code SYSTEM}), or a malformed {@code clientMsgId}. */
-  @MessageExceptionHandler
-  @SendToUser(destinations = StompDestinations.USER_ERRORS, broadcast = false)
-  public ErrorEvent unreadable(MessageConversionException e) {
-    log.debug("Unreadable STOMP payload", e);
-    return new ErrorEvent(ErrorCode.E_BAD_ARGS.code(), "Malformed message payload", null);
-  }
-
-  /** A {@link ChatException} together with the {@code clientMsgId} of the refused message. */
-  static final class RejectedMessage extends RuntimeException {
-    @java.io.Serial private static final long serialVersionUID = 1L;
-    private final ErrorCode code;
-    private final UUID clientMsgId;
-
-    RejectedMessage(ChatException cause, UUID clientMsgId) {
-      super(cause.getMessage(), cause, false, false);
-      this.code = cause.code();
-      this.clientMsgId = clientMsgId;
-    }
+  public ErrorEvent unknownDestination() {
+    return new ErrorEvent(ErrorCode.E_NOT_FOUND.code(), "No such destination", null);
   }
 }

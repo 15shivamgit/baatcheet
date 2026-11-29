@@ -39,10 +39,15 @@ Content-Type: application/problem+json
 | `E_BAD_ARGS`, `E_NICK_INVALID`, `E_ROOM_INVALID`, `E_MESSAGE_INVALID` | 400 |
 | `E_UNAUTHORIZED` | 401 |
 | `E_FORBIDDEN`, `E_NOT_IN_ROOM` | 403 |
-| `E_ROOM_NOT_FOUND`, `E_NO_SUCH_USER` | 404 |
+| `E_ROOM_NOT_FOUND`, `E_NO_SUCH_USER`, `E_NOT_FOUND` (unknown endpoint) | 404 |
 | `E_NICK_TAKEN`, room slug taken (`E_ROOM_EXISTS`) | 409 |
 | `E_RATE_LIMITED` | 429 (+ `Retry-After` header) |
-| `E_INTERNAL` | 500 |
+| `E_INTERNAL` | 500 — `detail` is always "Internal server error"; the cause is only in the server log |
+
+Spring MVC's own errors keep their status and get a code from it (T2.12): 404 → `E_NOT_FOUND`, 405 (with
+`Allow`), 406, 413 and 415 → `E_BAD_ARGS`, 5xx → `E_INTERNAL`. Without a valid token every `/api/**` request is
+401 first, so unknown endpoints reveal nothing to anonymous callers. The full table, including the TCP-only codes,
+is tested in `ErrorStatusTest`; `ErrorHandlingIT` sends one request per code.
 
 ## 2. Endpoints
 

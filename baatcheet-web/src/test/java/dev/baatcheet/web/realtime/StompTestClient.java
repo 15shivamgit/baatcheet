@@ -25,10 +25,10 @@ import org.springframework.web.socket.messaging.WebSocketStompClient;
  * subscription is live (they register asynchronously), sends JSON, and reads JSON frames. Payloads
  * stay raw bytes; tests parse the JSON themselves.
  */
-final class StompTestClient implements AutoCloseable {
+public final class StompTestClient implements AutoCloseable {
 
-  static final Duration WAIT = Duration.ofSeconds(5);
-  static final Duration QUIET = Duration.ofSeconds(1);
+  public static final Duration WAIT = Duration.ofSeconds(5);
+  public static final Duration QUIET = Duration.ofSeconds(1);
 
   private final String url;
   private final SimpMessagingTemplate messaging;
@@ -37,7 +37,8 @@ final class StompTestClient implements AutoCloseable {
   private final WebSocketStompClient client;
   private final List<StompSession> sessions = new ArrayList<>();
 
-  StompTestClient(int port, SimpMessagingTemplate messaging, SessionMessaging sessionMessaging) {
+  public StompTestClient(
+      int port, SimpMessagingTemplate messaging, SessionMessaging sessionMessaging) {
     this.url = "ws://localhost:" + port + "/ws";
     this.messaging = messaging;
     this.sessionMessaging = sessionMessaging;
@@ -47,7 +48,7 @@ final class StompTestClient implements AutoCloseable {
     client.setTaskScheduler(scheduler);
   }
 
-  StompSession connect(String token) throws Exception {
+  public StompSession connect(String token) throws Exception {
     StompHeaders headers = new StompHeaders();
     headers.add("Authorization", "Bearer " + token);
     StompSession session =
@@ -59,19 +60,19 @@ final class StompTestClient implements AutoCloseable {
   }
 
   /** Subscribes to the caller's {@code /user/queue/<name>} and waits until it is live. */
-  BlockingQueue<String> userQueue(StompSession session, String username, String queue)
+  public BlockingQueue<String> userQueue(StompSession session, String username, String queue)
       throws Exception {
     return live(
         session, "/user" + queue, () -> sessionMessaging.toAllSessions(username, queue, "probe"));
   }
 
   /** Subscribes to a topic and waits until it is live. */
-  BlockingQueue<String> topic(StompSession session, String topic) throws Exception {
+  public BlockingQueue<String> topic(StompSession session, String topic) throws Exception {
     return live(session, topic, () -> messaging.convertAndSend(topic, "probe"));
   }
 
   /** Subscribes without waiting (for subscriptions that are expected to be refused). */
-  static BlockingQueue<String> subscribe(StompSession session, String destination) {
+  public static BlockingQueue<String> subscribe(StompSession session, String destination) {
     BlockingQueue<String> received = new LinkedBlockingQueue<>();
     session.subscribe(
         destination,
@@ -89,7 +90,7 @@ final class StompTestClient implements AutoCloseable {
     return received;
   }
 
-  static void send(StompSession session, String destination, String json) {
+  public static void send(StompSession session, String destination, String json) {
     StompHeaders headers = new StompHeaders();
     headers.setDestination(destination);
     headers.setContentType(MimeTypeUtils.APPLICATION_JSON);
@@ -97,7 +98,7 @@ final class StompTestClient implements AutoCloseable {
   }
 
   /** The next JSON frame (late probes are skipped), or null if none arrives within {@code wait}. */
-  static String next(BlockingQueue<String> queue, Duration wait) throws Exception {
+  public static String next(BlockingQueue<String> queue, Duration wait) throws Exception {
     long deadline = System.nanoTime() + wait.toNanos();
     long left;
     while ((left = deadline - System.nanoTime()) > 0) {
@@ -110,7 +111,7 @@ final class StompTestClient implements AutoCloseable {
   }
 
   /** The next JSON frame; fails if none arrives within {@link #WAIT}. */
-  static String next(BlockingQueue<String> queue) throws Exception {
+  public static String next(BlockingQueue<String> queue) throws Exception {
     String frame = next(queue, WAIT);
     if (frame == null) {
       throw new AssertionError("no frame within " + WAIT);

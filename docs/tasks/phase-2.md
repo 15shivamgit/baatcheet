@@ -46,7 +46,7 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 | T2.09 | Direct messages | M6 | ✅ 2026-11-29 |
 | T2.10 | Message history API (keyset pagination) | M6 | ✅ 2026-11-29 |
 | T2.11 | Web UI | M6 | ✅ 2026-11-29 |
-| T2.12 | Error handling (Problem Details + STOMP errors) | M7 | ☐ |
+| T2.12 | Error handling (Problem Details + STOMP errors) | M7 | ✅ 2026-11-29 |
 | T2.13 | Rate limiting | M7 | ☐ |
 | T2.14 | Full test suite (STOMP IT, security, ArchUnit) | M7 | ☐ |
 | T2.15 | Docs update + release `v0.2.0` | M7 | ☐ |
@@ -305,6 +305,29 @@ real-time endpoint.
 - `@RestControllerAdvice` mapping `ChatException` → `ProblemDetail` with `code`; validation errors → 400 with `errors[]`.
 - `@MessageExceptionHandler` + `@SendToUser("/queue/errors")` for STOMP.
 - **Accept:** each error code has at least one test asserting status + `code`.
+  ✅ *(`ErrorStatusTest`: the status of all 21 codes against the 05-api table, a new code fails it until the
+  table is updated; `ErrorHandlingIT` (11): one request per web code with status, `code`, URN `type`, `title`
+  and `application/problem+json`; `E_MESSAGE_INVALID` in `MessagingIT`; TCP-only codes in Phase 1 tests;
+  `E_RATE_LIMITED` comes with T2.13.)*
+
+**Notes (2026-11-29):**
+- Most of this existed since T2.03–T2.08; T2.12 closed the gaps found by testing every path:
+  - unknown REST endpoints answered with Spring's own body (no `code`, and the path echoed) → new shared code
+    **`E_NOT_FOUND`** (core enum, 04-protocol §1.4, `ErrorCodeTest`);
+  - 405/415/missing body had no `code` → `ApiExceptionHandler` now extends `ResponseEntityExceptionHandler`
+    and adds `code`/`type`/`title` to every framework error in `createResponseEntity` (Boot's generic handler
+    steps back);
+  - an unexpected exception gave Boot's default 500 → catch-all `500 E_INTERNAL`, fixed text, logged with
+    method and path;
+  - STOMP: unexpected exceptions produced nothing → `StompExceptionHandler` (`@ControllerAdvice`) with
+    `E_INTERNAL`; a SEND to an unknown `/app` destination was silently dropped → `@MessageMapping("/**")`
+    answers `E_NOT_FOUND` (the most specific mapping wins); an undecodable frame got `ERROR E_INTERNAL` →
+    `E_BAD_ARGS` (Spring passes no client message when decoding fails).
+- The STOMP handlers moved out of `ChatStompController` so future controllers share them; `RejectedMessage`
+  became a top-level class. Test-only failing controllers live inside `ErrorHandlingIT` and are `@Import`ed, so
+  no other test context sees them.
+- Spring logs an undecodable frame at ERROR including its payload (`StompSubProtocolHandler`); that is client
+  input in our log. Accepted for now (the frame limit caps it at 64 KB); revisit with log filtering in T2.14.
 
 ## T2.13 — Rate limiting
 **Refs:** [05-api §3](../specs/05-api.md#3-rate-limits)
