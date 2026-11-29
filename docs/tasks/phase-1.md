@@ -32,7 +32,7 @@ rooms, private messages, robust limits, graceful shutdown, and a stress test pro
 | T1.11 | CLI client | M3 | ✅ 2026-11-29 |
 | T1.12 | Logging with MDC + `/stats` | M4 | ✅ 2026-11-29 |
 | T1.13 | Integration tests + architecture rules | M4 | ✅ 2026-11-29 |
-| T1.14 | Stress test & measurements | M4 | ☐ |
+| T1.14 | Stress test & measurements | M4 | ✅ 2026-11-29 |
 | T1.15 | Packaging, README, release `v0.1.0` | M4 | ☐ |
 
 Recommended order is the table order (T1.10 is done right after T1.05 because the handler needs it).
@@ -432,7 +432,23 @@ These four tasks were built on one branch because none is runnable without the o
 3. Write `docs/reports/2026-xx-xx-phase1-stress.md` with hardware, settings and results.
 
 **Acceptance**
-- [ ] Report committed; NFR-01 and NFR-03 met, or gap explained with a follow-up task.
+- [x] Report committed; NFR-01 and NFR-03 met, or gap explained with a follow-up task.
+      *([docs/reports/2026-11-29-phase1-stress.md](../reports/2026-11-29-phase1-stress.md): NFR-01 met at 20 k
+      deliveries/s (p99 41.6 ms); LT-1's 100 k deliveries/s not met on the shared 4-core laptop → follow-ups
+      P-23, P-24; NFR-03 met; NFR-04 0 lost / 0 reordered.)*
+
+**Notes (done 2026-11-29):**
+- `StressClient` (test scope, JDK only, runnable with `java -cp target/test-classes`) + `StressSmokeIT` (small
+  version in every build). Measures end-to-end latency via embedded `nanoTime`, detects loss and reordering via
+  per-sender sequence numbers, counts connect retries and server `ERR` lines.
+- **Server fixes found by the stress test:** (1) accept loop only accepts and hands sockets to virtual threads
+  (it stalled ~230 ms under load; Windows refuses connections once its 200-entry backlog is full), backlog 1,024;
+  (2) each broadcast is encoded once and the UTF-8 bytes are shared by all members' queues; (3) the writer drains
+  all waiting lines and flushes once.
+- Measured with JFR (`jfr view hot-methods`) before changing the writer — the first guess (encoding) did not
+  reduce CPU on its own; the profile pointed at the writer path.
+- Rate limiter: under CPU starvation the generator's sends bunch up and the default burst (10) rejects some
+  (`E_RATE_LIMITED`), as designed; measurements use `--rate.burst=100` and say so.
 
 **Java concepts:** JVM memory flags, GC basics, `jcmd`, JFR (`-XX:StartFlightRecording`).
 

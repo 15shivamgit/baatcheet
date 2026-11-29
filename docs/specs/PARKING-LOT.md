@@ -27,5 +27,7 @@ Before adding a feature to a phase, it must move from here into [01-requirements
 | P-20 | Internationalisation of UI strings (Hindi/English) | Not needed for MVP | UI is stable | S |
 | P-21 | Push / email notifications for mentions (`@alice`) | Needs mention parsing + notification service | After presence (FR-302) | M |
 | P-22 | CI on GitHub Actions with Testcontainers | Requires a GitHub repo | When the repo is pushed to GitHub | S |
+| P-23 | Re-run LT-1 (1,000 clients × 1 msg/s) with the load generator on a second machine and/or Linux | On one 4-core laptop the generator itself uses ~2.8 cores; the T1.14 result mixes server and generator cost | Before Phase 3 load tests, or when a second machine is available | S |
+| P-24 | TCP write coalescing (writer waits up to ~1–2 ms to batch lines per system call) + JFR native-method sampling | T1.14: remaining cost ≈ 40 µs CPU per delivered line, mostly one socket write + one wake-up per line | If P-23 confirms the server is the bottleneck | M |
 
 Effort: S ≤ 1 day · M 2–4 days · L 1–2 weeks · XL > 2 weeks.

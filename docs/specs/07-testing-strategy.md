@@ -75,7 +75,7 @@ Concurrency bugs do not show up in single-threaded tests. Techniques we use:
 
 | ID | Phase | Scenario | Target | Tool |
 |---|---|---|---|---|
-| LT-1 | 1 | 1,000 TCP clients connect; 10 rooms × 100 members; each client sends 1 msg/s for 2 min | NFR-01 (p99 < 50 ms), NFR-03 (heap ≤ 512 MB) | Custom Java `StressClient` in test scope (T1.14) |
+| LT-1 | 1 | 1,000 TCP clients connect; 10 rooms × 100 members; each client sends 1 msg/s for 2 min | NFR-01 (p99 < 50 ms), NFR-03 (heap ≤ 512 MB) | Custom Java `StressClient` in test scope (T1.14). **Measured 2026-11-29:** NFR-01 met up to 0.2 msg/s per client (p99 41.6 ms); at 1 msg/s the shared 4-core laptop saturates (p99 > 2 s); NFR-03 met. [Report](../reports/2026-11-29-phase1-stress.md) |
 | LT-2 | 3 | Ramp to 2,000 STOMP users over 2 min across 2 instances; 50 rooms; aggregate 200 msg/s for 5 min | NFR-02 (p95 < 250 ms, 0 % loss) | Gatling Java DSL (T3.10) |
 | LT-3 | 3 | Kill one app instance during LT-2 | Clients reconnect to the other instance within 30 s; no message persisted twice | Gatling + `docker compose kill` |
 
@@ -135,8 +135,9 @@ module, a `domain → service` dependency in core) — each was reported with th
 | FR-117 | `TcpServerIT.gracefulShutdown` |
 | FR-118 | `CliClientTest`, `RendererTest`, `CliArchitectureTest` |
 | FR-119 | `ServerStatsTest`, `CommandHandlerTest` |
-| NFR-01 / NFR-03 | *T1.14 stress test (pending)* |
-| NFR-04 | `DefaultChatServiceConcurrencyTest`, `TcpServerIT` (same order for every member) |
+| NFR-01 | [Stress report](../reports/2026-11-29-phase1-stress.md): p99 41.6 ms at 20 k deliveries/s ✅; LT-1's 100 k deliveries/s not reached on the dev laptop (follow-ups P-23, P-24) |
+| NFR-03 | Stress report: live heap ≤ 49 MB, peak 158 MB with `-Xmx512m` ✅ |
+| NFR-04 | `DefaultChatServiceConcurrencyTest`, `TcpServerIT`, `StressSmokeIT`; stress runs with 13.5 M deliveries: 0 lost, 0 reordered |
 | NFR-05 | Security checklist [06-security §2](06-security.md#2-phase-1--tcp-server-controls) — all ticked |
 | NFR-06 | `*ArchitectureTest` in every module; JaCoCo gates (core 99 %, protocol 100 %, tcp 87 %, cli 85 % lines) |
 | NFR-07 | `LoggingIT` |

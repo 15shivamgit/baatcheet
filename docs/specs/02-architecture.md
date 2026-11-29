@@ -114,7 +114,8 @@ flowchart LR
 
 | Thread | Count | Type | Responsibility |
 |---|---|---|---|
-| `accept` | 1 | platform | `serverSocket.accept()` in a loop; enforces max connections (Semaphore); hands each socket to a new `ClientConnection`. |
+| `accept` | 1 | platform | Only `serverSocket.accept()` in a loop, so the OS accept queue drains fast (Windows client editions cap the backlog at 200 and refuse the rest). Each socket goes straight to an `admit` virtual thread. |
+| `admit` | 1 per new socket, short-lived | virtual | Enforces max connections (Semaphore) and per-IP limits, creates the `ClientConnection`, starts its threads, logs. *(Split out of `accept` in T1.14 after the stress test showed ~230 ms accept stalls.)* |
 | `reader-<sessionId>` | 1 per client | virtual | Reads bounded lines → `CommandParser` → `CommandHandler`. Blocks on socket read; cheap because it is virtual. |
 | `writer-<sessionId>` | 1 per client | virtual | `take()`s lines from the session's **outbound queue** and writes them to the socket; flushes when the queue is empty (natural batching). |
 | `shutdown-hook` | 1 | platform | Stops accepting, notifies clients (FR-117), waits ≤ 5 s, closes everything. |
@@ -136,6 +137,11 @@ flowchart LR
   QB --> WB[writer VT bob] --> SB((socket))
   QC --> WC[writer VT carol] --> SC((socket))
 ```
+
+**Encode once, share the bytes:** a broadcast hands the same event object to every member's sink on one thread;
+`EventLines.wire()` remembers the last encoding per thread, so a 100-member room encodes the line once and every
+queue holds the same UTF-8 `byte[]`. The writer drains all waiting lines (`drainTo`) and flushes once
+(T1.14 stress-test findings).
 
 **Slow-consumer policy:** queue capacity = 1,000 lines (configurable). If `offer()` returns `false`, the session is
 marked *slow*, receives `ERR E_SLOW_CONSUMER` (best effort) and is disconnected. Members see

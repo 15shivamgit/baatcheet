@@ -10,14 +10,46 @@ import dev.baatcheet.core.event.NickChanged;
 import dev.baatcheet.core.event.PrivateMessage;
 import dev.baatcheet.core.event.ServerNotice;
 import dev.baatcheet.protocol.ServerLine;
+import dev.baatcheet.protocol.ServerLineCodec;
+import java.nio.charset.StandardCharsets;
 
 /**
  * Translates core {@link ChatEvent}s into protocol {@link ServerLine}s — the adapter boundary
- * between the framework-free core and the text protocol (ADR-006). Thread-safe (stateless).
+ * between the framework-free core and the text protocol (ADR-006). Thread-safe.
  */
 final class EventLines {
 
+  /** The last event this thread encoded, and its wire bytes. */
+  private record Encoded(ChatEvent event, byte[] wire) {}
+
+  /**
+   * A broadcast hands the <em>same</em> event object to every member's sink, one after another on
+   * the same thread (under the room lock). Remembering the last encoding per thread turns 100
+   * encodings for a 100-member room into one (found by the T1.14 stress test, where per-recipient
+   * encoding kept ~4 cores busy). Holds two references per thread; identity comparison only.
+   */
+  private static final ThreadLocal<Encoded> LAST = new ThreadLocal<>();
+
   private EventLines() {}
+
+  /**
+   * The UTF-8 bytes of an event's line, newline included, encoded once per broadcast. The array is
+   * shared by every recipient's queue and must never be modified.
+   */
+  static byte[] wire(ChatEvent event) {
+    Encoded last = LAST.get();
+    if (last != null && last.event() == event) {
+      return last.wire();
+    }
+    byte[] wire = wire(toLine(event));
+    LAST.set(new Encoded(event, wire));
+    return wire;
+  }
+
+  /** The UTF-8 bytes of a line, newline included. */
+  static byte[] wire(ServerLine line) {
+    return (ServerLineCodec.encode(line) + "\n").getBytes(StandardCharsets.UTF_8);
+  }
 
   static ServerLine toLine(ChatEvent event) {
     return switch (event) {

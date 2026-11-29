@@ -32,8 +32,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - T1.13: ArchUnit rules in every module (boundaries, layering, cycles, logging and terminal
   rules); requirement → test traceability table; Phase 1 security checklist completed.
 
+- T1.14: `StressClient` load generator and `StressSmokeIT`; stress report
+  `docs/reports/2026-11-29-phase1-stress.md` (1,000 clients: p99 41.6 ms at 20 k deliveries/s,
+  0 lost / 0 reordered up to 13.5 M deliveries, live heap ≤ 49 MB).
+
 ### Changed
 - CLI entry point is now `dev.baatcheet.cli.Main` (was `CliClient.main`).
+- Performance: a broadcast is encoded once and its bytes are shared by all recipients; the
+  connection writer drains all waiting lines and flushes once.
 
 ### Fixed
 - A UTF-8 byte order mark before the first line (sent by Windows PowerShell pipes) no longer
@@ -41,3 +47,5 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - Flaky slow-consumer integration test: the flooding client now paces itself.
 - `-Dbaatcheet.log.dir=…` no longer stops the server from starting (`baatcheet.log.*` is
   reserved for logging).
+- Connection bursts were refused on Windows: the accept loop now only accepts and hands
+  sockets to virtual threads; accept backlog raised to 1,024.

@@ -88,7 +88,7 @@ class TcpServerIT {
   @DisplayName("Gherkin: nickname already taken (FR-102)")
   void nicknameTaken() throws IOException {
     int port = start();
-    try (TestClient a = TestClient.registered(port, "alice");
+    try (TestClient _ = TestClient.registered(port, "alice");
         TestClient b = TestClient.connect(port)) {
       b.expect("WELCOME baatcheet 1");
       b.send("/nick ALICE");
@@ -190,7 +190,7 @@ class TcpServerIT {
       bob.expect("LEFT #general alice connection-lost");
       bob.send("/rooms");
       bob.expect("ROOMS #general=1");
-      try (TestClient newAlice = TestClient.registered(port, "alice")) {
+      try (TestClient _ = TestClient.registered(port, "alice")) {
         bob.expect("JOINED #general alice");
       }
     }

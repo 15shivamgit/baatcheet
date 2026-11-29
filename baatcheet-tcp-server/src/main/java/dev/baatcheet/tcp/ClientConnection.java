@@ -7,15 +7,14 @@ import dev.baatcheet.core.port.SessionSink;
 import dev.baatcheet.core.service.ChatService;
 import dev.baatcheet.core.service.Session;
 import dev.baatcheet.protocol.ServerLine;
-import dev.baatcheet.protocol.ServerLineCodec;
-import java.io.BufferedWriter;
+import java.io.BufferedOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
-import java.io.Writer;
+import java.io.OutputStream;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -50,6 +49,8 @@ final class ClientConnection implements SessionSink, Responder {
   private static final String SERVER_NAME = "baatcheet";
   private static final int PROTOCOL_VERSION = 1;
   private static final Duration WRITER_GRACE = Duration.ofSeconds(2);
+  private static final int WRITE_BUFFER_BYTES = 8192;
+  private static final int WRITE_BATCH = 256;
   private static final Set<String> STANDARD_REASONS =
       Set.of(
           MemberLeft.LEFT,
@@ -64,7 +65,8 @@ final class ClientConnection implements SessionSink, Responder {
   private final CommandHandler handler;
   private final ServerConfig config;
   private final Runnable onClosed;
-  private final BlockingQueue<String> outbound;
+  private final BlockingQueue<byte[]> outbound; // UTF-8 lines including the newline
+  private volatile byte[] byeLine; // identity marks the last line the writer sends
   private final AtomicBoolean closing = new AtomicBoolean();
   private final AtomicBoolean socketClosed = new AtomicBoolean();
   private final CountDownLatch closedLatch = new CountDownLatch(1);
@@ -108,7 +110,7 @@ final class ClientConnection implements SessionSink, Responder {
     if (closing.get()) {
       return true; // already going away: silently drop
     }
-    return outbound.offer(ServerLineCodec.encode(EventLines.toLine(event)));
+    return outbound.offer(EventLines.wire(event)); // encoded once per broadcast, shared
   }
 
   @Override
@@ -121,7 +123,8 @@ final class ClientConnection implements SessionSink, Responder {
       outbound.offer(
           encode(new ServerLine.Err(ErrorCode.E_SLOW_CONSUMER.code(), "Too slow; disconnecting")));
     }
-    String bye = encode(new ServerLine.Bye(reason));
+    byte[] bye = encode(new ServerLine.Bye(reason));
+    byeLine = bye; // set before it is queued, so the writer always recognises it
     if (!outbound.offer(bye)) {
       outbound.clear();
       outbound.offer(bye);
@@ -229,22 +232,28 @@ final class ClientConnection implements SessionSink, Responder {
     }
   }
 
+  /**
+   * Takes every line that is already waiting (not just one), writes them as bytes and flushes once
+   * when the queue is empty: fewer wake-ups and system calls per line under load (T1.14 profile).
+   */
   private void writeLoop() {
     MDC.put("session", Long.toString(session.id())); // MDC is per thread: set it here too
     try {
-      Writer out =
-          new BufferedWriter(
-              new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8));
+      OutputStream out = new BufferedOutputStream(socket.getOutputStream(), WRITE_BUFFER_BYTES);
+      List<byte[]> batch = new ArrayList<>(WRITE_BATCH);
       while (true) {
-        String line = outbound.take();
-        out.write(line);
-        out.write('\n');
-        boolean last = line.startsWith("BYE ");
-        if (last || outbound.isEmpty()) {
-          out.flush();
+        batch.add(outbound.take());
+        outbound.drainTo(batch, WRITE_BATCH - 1);
+        for (byte[] line : batch) {
+          out.write(line);
+          if (line == byeLine) {
+            out.flush();
+            return; // BYE is always the last line
+          }
         }
-        if (last) {
-          return;
+        batch.clear();
+        if (outbound.isEmpty()) {
+          out.flush();
         }
       }
     } catch (IOException e) {
@@ -287,7 +296,7 @@ final class ClientConnection implements SessionSink, Responder {
     log.info("Session {} disconnected", session.id());
   }
 
-  private static String encode(ServerLine line) {
-    return ServerLineCodec.encode(line);
+  private static byte[] encode(ServerLine line) {
+    return EventLines.wire(line);
   }
 }

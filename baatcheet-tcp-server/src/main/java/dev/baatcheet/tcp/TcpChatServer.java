@@ -35,6 +35,7 @@ import org.slf4j.LoggerFactory;
 public final class TcpChatServer implements AutoCloseable {
 
   private static final Logger log = LoggerFactory.getLogger(TcpChatServer.class);
+  private static final int ACCEPT_BACKLOG = 1024;
 
   private final ServerConfig config;
   private final ChatService chat;
@@ -61,7 +62,8 @@ public final class TcpChatServer implements AutoCloseable {
     }
     ServerSocket socket = new ServerSocket();
     socket.setReuseAddress(true);
-    socket.bind(new InetSocketAddress(config.host(), config.port()));
+    // The default accept backlog (50) refuses connections during bursts; the OS may cap this value.
+    socket.bind(new InetSocketAddress(config.host(), config.port()), ACCEPT_BACKLOG);
     serverSocket = socket;
     acceptThread = Thread.ofPlatform().name("accept").start(this::acceptLoop);
     log.info("Baatcheet listening on {}:{}", config.host(), port());
@@ -121,6 +123,12 @@ public final class TcpChatServer implements AutoCloseable {
     stop();
   }
 
+  /**
+   * Only accepts. Everything else (limits, session setup, logging) runs on a virtual thread per
+   * socket, so the OS accept queue is drained as fast as possible. Found by the T1.14 stress test:
+   * doing the setup here stalled this loop for ~230 ms under load, and Windows (client editions cap
+   * the backlog at 200) then refused new connections.
+   */
   private void acceptLoop() {
     while (running.get()) {
       Socket socket;
@@ -133,12 +141,20 @@ public final class TcpChatServer implements AutoCloseable {
         }
         return; // server socket closed by stop()
       }
-      try {
-        admit(socket);
-      } catch (RuntimeException | IOException e) {
-        log.error("Could not set up connection from {}", socket.getRemoteSocketAddress(), e);
-        closeQuietly(socket);
+      Thread.ofVirtual().name("admit").start(() -> admitSafely(socket));
+    }
+  }
+
+  private void admitSafely(Socket socket) {
+    try {
+      if (!running.get()) {
+        closeQuietly(socket); // accepted just before stop()
+        return;
       }
+      admit(socket);
+    } catch (RuntimeException | IOException e) {
+      log.error("Could not set up connection from {}", socket.getRemoteSocketAddress(), e);
+      closeQuietly(socket);
     }
   }
 

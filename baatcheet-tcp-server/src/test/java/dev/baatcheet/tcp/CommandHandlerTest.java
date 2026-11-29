@@ -11,6 +11,7 @@ import dev.baatcheet.core.service.Session;
 import dev.baatcheet.protocol.ServerLine;
 import dev.baatcheet.protocol.ServerLineCodec;
 import dev.baatcheet.protocol.command.CommandType;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -242,6 +243,19 @@ class CommandHandlerTest {
     FakeClient alice = registered("alice");
     handle(alice, "   ");
     assertThat(alice.drain()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("T1.14: an event is encoded once per broadcast and reused for every recipient")
+  void encodingIsReusedForTheSameEvent() {
+    var first = new ServerNotice("one");
+    var equalButDifferent = new ServerNotice("one");
+
+    byte[] a = EventLines.wire(first);
+    assertThat(EventLines.wire(first)).isSameAs(a); // same object -> cached bytes
+    assertThat(EventLines.wire(equalButDifferent)).isEqualTo(a).isNotSameAs(a); // identity only
+    assertThat(new String(EventLines.wire(new ServerNotice("two")), StandardCharsets.UTF_8))
+        .isEqualTo("SYS two\n");
   }
 
   @Test
