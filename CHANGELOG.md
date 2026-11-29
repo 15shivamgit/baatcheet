@@ -9,3 +9,5 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - Spec-driven documentation under `docs/` (specs, ADRs, task lists, guides).
 - T1.01: Maven multi-module build (`core`, `protocol`, `tcp-server`, `cli-client`), Maven Wrapper,
   Java 25 enforcement, Spotless formatting, JaCoCo coverage gates, ArchUnit dependency rules.
+- T1.02: core domain types (`Nickname`, `RoomName`, `MessageText`, `ChatMessage`), `ErrorCode` +
+  `ChatException`, control-character `TextSanitizer`, sealed `ChatEvent` hierarchy.

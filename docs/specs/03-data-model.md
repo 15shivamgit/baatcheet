@@ -63,9 +63,13 @@ public record RoomName(String value) {          // "#general"
     public String slug() { return value.substring(1); }   // "general" — used in Phase 2+
 }
 
+public record MessageText(String value) {      // sanitized, trimmed, 1–2000 code points
+    public static MessageText of(String raw) { /* TextSanitizer.strip(raw).strip(), then validate */ }
+}
+
 public enum MessageType { TEXT, ACTION, SYSTEM }
 
-public record ChatMessage(RoomName room, Nickname sender, MessageType type, String text, Instant sentAt) {}
+public record ChatMessage(RoomName room, Nickname sender, MessageType type, MessageText text, Instant sentAt) {}
 ```
 
 Events produced by the core (sealed hierarchy, consumed by every transport adapter):
@@ -75,7 +79,7 @@ public sealed interface ChatEvent permits
         MessagePosted, PrivateMessage, MemberJoined, MemberLeft, NickChanged, ServerNotice {}
 
 public record MessagePosted(ChatMessage message) implements ChatEvent {}
-public record PrivateMessage(Nickname from, Nickname to, String text, Instant sentAt) implements ChatEvent {}
+public record PrivateMessage(Nickname from, Nickname to, MessageText text, Instant sentAt) implements ChatEvent {}
 public record MemberJoined(RoomName room, Nickname who) implements ChatEvent {}
 public record MemberLeft(RoomName room, Nickname who, String reason) implements ChatEvent {}
 public record NickChanged(Nickname oldNick, Nickname newNick) implements ChatEvent {}

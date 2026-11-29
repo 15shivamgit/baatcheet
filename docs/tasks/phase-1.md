@@ -20,7 +20,7 @@ rooms, private messages, robust limits, graceful shutdown, and a stress test pro
 | Task | Title | Milestone | Status |
 |---|---|---|---|
 | T1.01 | Bootstrap the multi-module build | M1 | ✅ 2026-11-29 |
-| T1.02 | Core domain types, error model, sanitizer | M2 | ☐ |
+| T1.02 | Core domain types, error model, sanitizer | M2 | ✅ 2026-11-29 |
 | T1.03 | Protocol: command parser | M2 | ☐ |
 | T1.04 | Protocol: server-line codec | M2 | ☐ |
 | T1.05 | Core: in-memory `ChatService` | M2 | ☐ |
@@ -80,9 +80,17 @@ a true aggregate report can be added later with `jacoco:report-aggregate` if nee
 5. `MessageType` enum, `ChatMessage` record, sealed `ChatEvent` hierarchy (03-data-model §2).
 
 **Acceptance**
-- [ ] Parameterized tests for every boundary (2/3/20/21 chars, reserved names, uppercase room input, emoji, Hindi text,
+- [x] Parameterized tests for every boundary (2/3/20/21 chars, reserved names, uppercase room input, emoji, Hindi text,
       ESC sequences, 2000 vs 2001 code points).
-- [ ] Core coverage ≥ 90 % for these classes.
+- [x] Core coverage ≥ 90 % for these classes. *(Actual: 100 % lines, 100 % branches, 120 tests.)*
+
+**Notes (done 2026-11-29):**
+- `ChatMessage` and `PrivateMessage` hold a validated `MessageText` (not a raw `String`), so unsanitized text
+  cannot reach an event. `MemberLeft` sanitizes its free-text `reason` itself.
+- `MessageText`'s canonical constructor accepts only canonical text; user input goes through `MessageText.of(raw)`.
+- Validation messages never echo invalid user input back (except reserved nicknames, which are known-safe).
+- Lesson learned: static fields initialise top-to-bottom. `RoomName.GENERAL` must be declared after the `VALID`
+  pattern, or class initialisation fails with a `NullPointerException`.
 
 **Java concepts:** records, compact constructors, `enum` with fields, sealed interfaces, `Pattern`, Unicode code
 points vs `char`, `Locale.ROOT` for case conversion.
