@@ -1,6 +1,6 @@
 # Phase 2 — Spring Boot Web Chat → `v0.2.0`
 
-**Status:** Planned (refine at the Phase 1 gate) · **Milestones:** M5–M7 · **Estimate:** ~20 working days
+**Status:** In progress (started 2026-11-29) · **Milestones:** M5–M7 · **Estimate:** ~20 working days
 
 ## Goal
 
@@ -14,12 +14,17 @@ over WebSocket/STOMP, direct messages, and a clean plain-JS UI, reusing `baatche
 `ErrorCode` set, `TextSanitizer`, `RateLimit`/`TokenBucket`, encode-once-per-broadcast, and the habit of running the
 real app manually and under load early (several Phase 1 bugs only showed up that way).
 
-- [ ] Generate a reference project on [start.spring.io](https://start.spring.io) (Maven, Java 25, latest Spring Boot
+- [x] Generate a reference project on [start.spring.io](https://start.spring.io) (Maven, Java 25, latest Spring Boot
       4.x) with: Spring Web MVC, WebSocket, Spring Security, OAuth2 Resource Server, Spring Data JPA, PostgreSQL
       Driver, Flyway, Validation, Actuator, Testcontainers. Copy the **exact starter names and versions** into
       `baatcheet-web/pom.xml` (Spring Boot 4 split several starters into smaller modules — trust the generator).
-- [ ] Note: Spring Boot 4 uses Jackson 3 (`tools.jackson.*` packages). Check imports in examples you copy.
-- [ ] Re-read 04-protocol §3, 05-api, 06-security §3; record any changes as ADRs.
+      *(Done 2026-11-29 for Boot 4.2.0: `spring-boot-starter-webmvc`, `-websocket`, `-security`,
+      `-security-oauth2-resource-server`, `-data-jpa`, `-flyway` + `flyway-database-postgresql`, `-validation`,
+      `-actuator`, `spring-boot-docker-compose`; tests: one `*-test` starter per feature, `spring-boot-testcontainers`,
+      `testcontainers-junit-jupiter`, `testcontainers-postgresql` (Testcontainers 2.0.5). Managed versions: Spring
+      Framework 7.1.0, Hibernate 7.4.15, Flyway 12.11.0, PostgreSQL JDBC 42.7.14, Jackson 3.1.8.)*
+- [x] Note: Spring Boot 4 uses Jackson 3 (`tools.jackson.*` packages). Check imports in examples you copy.
+- [x] Re-read 04-protocol §3, 05-api, 06-security §3; record any changes as ADRs. *(No contract changes needed yet; ADR-016 records the build integration. Re-check per task.)*
 
 ## Definition of Done
 
@@ -30,7 +35,7 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 
 | Task | Title | Milestone | Status |
 |---|---|---|---|
-| T2.01 | `baatcheet-web` module + Postgres via Docker Compose | M5 | ☐ |
+| T2.01 | `baatcheet-web` module + Postgres via Docker Compose | M5 | ✅ 2026-11-29 |
 | T2.02 | Flyway schema, JPA entities, repositories | M5 | ☐ |
 | T2.03 | Auth: register, login, JWT, security filter chain | M5 | ☐ |
 | T2.04 | Rooms REST API | M5 | ☐ |
@@ -55,6 +60,23 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 - `compose.yaml` at repo root with `postgres:18` (volume, healthcheck). Use Spring Boot Docker Compose support for dev.
 - `application.yml` + profiles `dev`, `test`, `prod`; `spring.threads.virtual.enabled=true`; `open-in-view=false`.
 - **Accept:** `.\mvnw.cmd -pl baatcheet-web spring-boot:run` starts and connects to Postgres; `/actuator/health` = UP.
+  ✅ *(2026-11-29: dev profile started `postgres:18` from `compose.yaml`, Flyway connected, health/liveness/readiness
+  UP. `WebApplicationIT` checks the same against Testcontainers PostgreSQL 18.)*
+
+**Notes (done 2026-11-29):**
+- ADR-016: Spring Boot BOM imported in `baatcheet-web` only; shared quality gates kept. Only the starters T2.01
+  needs (webmvc, actuator, validation, data-jpa, flyway, postgres, docker-compose); security arrives in T2.03,
+  websocket in T2.05.
+- Profiles: base + `dev` (Docker Compose, `start-only` lifecycle, file `../compose.yaml`) + `prod` (all from env).
+  No separate `test` profile was needed: tests use Testcontainers `@ServiceConnection`.
+- **Three problems found on day one:** (1) logback-core/classic version mismatch from parent vs BOM →
+  `NoSuchMethodError` → parent manages the whole logback family; (2) Failsafe tested the repackaged jar →
+  `classesDirectory` set; (3) PostgreSQL 18 rejected the JVM zone `Asia/Calcutta` → the server runs in UTC.
+- `spring-boot-docker-compose` is optional, so the executable jar never starts containers (dev-only by design).
+- Windows CI cannot run Linux containers: `BAATCHEET_SKIP_LINUX_CONTAINERS=true` on the Windows job skips
+  Testcontainers tests; Linux CI runs them.
+- Known noise: Maven warns that it cannot read metadata from Flyway's GitHub Packages repository (HTTP 401) —
+  harmless; Mockito self-attach warning in tests — to be configured as an agent in T2.14.
 
 ## T2.02 — Flyway schema, JPA entities, repositories
 **Refs:** [03-data-model §4](../specs/03-data-model.md#4-phase-2--postgresql-schema)

@@ -11,6 +11,8 @@ Phase 2 (Spring Boot web chat) — see [docs/tasks/phase-2.md](docs/tasks/phase-
 - MIT license.
 - GitHub Actions CI: `./mvnw verify` on Linux and Windows for every push and pull request.
 - GitHub release page for v0.1.0 with the runnable jars and SHA-256 checksums.
+- T2.01: `baatcheet-web` Spring Boot 4.2 module (BOM import, ADR-016), `compose.yaml` with PostgreSQL 18
+  for the `dev` profile, actuator health/liveness/readiness, Testcontainers integration test.
 
 ## [0.1.0] - 2026-11-29
 

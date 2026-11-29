@@ -68,7 +68,7 @@ Run from the repository root (`d:\Code\java-project`). On Windows use `.\mvnw.cm
 | Run the CLI client | `java -jar baatcheet-cli-client\target\baatcheet-cli-client.jar --nick=alice` |
 | Run one test class | `.\mvnw.cmd -pl baatcheet-core -Dtest=NicknameTest test` |
 | Phase 2: start Postgres | `docker compose up -d postgres` |
-| Phase 2: run the web app | `.\mvnw.cmd -pl baatcheet-web spring-boot:run -Dspring-boot.run.profiles=dev` |
+| Phase 2: run the web app | `.\mvnw.cmd -pl baatcheet-web spring-boot:run -Dspring-boot.run.profiles=dev` (starts PostgreSQL from `compose.yaml` automatically; Docker Desktop must be running) |
 | Phase 3: whole stack | `docker compose up --build` (add `--profile observability` for Prometheus/Grafana) |
 
 ### Server logs (Phase 1)

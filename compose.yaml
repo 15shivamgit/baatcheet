@@ -1,0 +1,25 @@
+# Local development services (Phase 2). Started automatically by the web app's `dev` profile
+# (Spring Boot Docker Compose support), or by hand: `docker compose up -d postgres`.
+# Phase 3 extends this file with Redis, two app instances and Nginx (T3.07).
+name: baatcheet
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: baatcheet
+      POSTGRES_USER: baatcheet
+      # Local development only. Override with POSTGRES_PASSWORD in .env (see .env.example).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-baatcheet-dev}
+    ports:
+      - "127.0.0.1::5432"   # random free host port, localhost only; Spring Boot discovers it
+    volumes:
+      - postgres-data:/var/lib/postgresql   # PostgreSQL 18 images keep data under this directory
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U baatcheet -d baatcheet"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

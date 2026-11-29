@@ -39,6 +39,10 @@ jobs:
       - name: Build and test
         shell: bash
         run: ./mvnw -B -ntp verify
+        env:
+          # Windows runners can only run Windows containers; Testcontainers tests (PostgreSQL,
+          # later Redis) run on the Linux job. Socket-level TCP tests still run on both.
+          BAATCHEET_SKIP_LINUX_CONTAINERS: ${{ runner.os == 'Windows' }}
 
       - name: Upload test reports on failure
         if: failure()

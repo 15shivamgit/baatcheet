@@ -17,6 +17,7 @@
     <module>baatcheet-protocol</module>
     <module>baatcheet-tcp-server</module>
     <module>baatcheet-cli-client</module>
+    <module>baatcheet-web</module>
   </modules>
 
   <properties>
@@ -40,6 +41,8 @@
     <archunit.version>1.5.1</archunit.version>
     <slf4j.version>2.0.20</slf4j.version>
     <logback.version>1.6.8</logback.version>
+    <!-- Phase 2 (ADR-016): the BOM is imported by baatcheet-web only -->
+    <spring-boot.version>4.2.0</spring-boot.version>
 
     <!-- Plugin versions -->
     <maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>
@@ -81,6 +84,13 @@
       <dependency>
         <groupId>ch.qos.logback</groupId>
         <artifactId>logback-classic</artifactId>
+        <version>${logback.version}</version>
+      </dependency>
+      <!-- Manage the whole family: otherwise baatcheet-web gets logback-core from the Spring Boot
+           BOM (another version) and fails with NoSuchMethodError at startup (ADR-016). -->
+      <dependency>
+        <groupId>ch.qos.logback</groupId>
+        <artifactId>logback-core</artifactId>
         <version>${logback.version}</version>
       </dependency>
 
@@ -206,6 +216,11 @@
           <groupId>com.diffplug.spotless</groupId>
           <artifactId>spotless-maven-plugin</artifactId>
           <version>${spotless-maven-plugin.version}</version>
+        </plugin>
+        <plugin>
+          <groupId>org.springframework.boot</groupId>
+          <artifactId>spring-boot-maven-plugin</artifactId>
+          <version>${spring-boot.version}</version>
         </plugin>
       </plugins>
     </pluginManagement>

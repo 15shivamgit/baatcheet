@@ -20,6 +20,7 @@ to change a decision, add a new ADR that *supersedes* the old one and update the
 | ADR-013 | `BIGINT` identity ids; message order = id order | Accepted | 2026-11-29 |
 | ADR-014 | SLF4J + Logback for logging | Accepted | 2026-11-29 |
 | ADR-015 | The accept loop only accepts; admission runs on virtual threads | Accepted | 2026-11-29 |
+| ADR-016 | Spring Boot via BOM import in `baatcheet-web` (not the starter parent) | Accepted | 2026-11-29 |
 
 Template for new ADRs:
 
@@ -250,3 +251,26 @@ limit checks, `ClientConnection` creation and logging happen there. Backlog requ
 **Consequences:** The OS queue drains as fast as `accept()` returns; admission work scales with virtual threads.
 Clients may still see refusals during extreme bursts on Windows (the 200 cap), so the load generator retries
 connects with backoff and reports the count. Limits are still enforced exactly (semaphore + per-IP counters).
+
+## ADR-016: Spring Boot via BOM import in `baatcheet-web` (not the starter parent)
+**Status:** Accepted · **Date:** 2026-11-29
+
+**Context:** Phase 2 adds a Spring Boot 4.2 module to the existing multi-module build. The usual setup makes
+`spring-boot-starter-parent` the module's parent, but `baatcheet-web` already inherits from `baatcheet-parent`,
+which carries the shared quality gates (enforcer, Spotless, JaCoCo merge and thresholds, compiler flags,
+Failsafe).
+
+**Options considered:** **import `spring-boot-dependencies` as a BOM in `baatcheet-web`'s
+`dependencyManagement`** · make `spring-boot-starter-parent` the parent of `baatcheet-parent` (Boot versions would
+then govern core/protocol too) · `starter-parent` for the web module only (loses the shared build).
+
+**Decision:** Import the BOM in `baatcheet-web` only; manage `spring-boot-maven-plugin` in the parent's
+`pluginManagement` with `${spring-boot.version}`; take starter names from start.spring.io for the Boot version in
+use (Boot 4 renamed several: `spring-boot-starter-webmvc`, `spring-boot-starter-security-oauth2-resource-server`,
+per-feature `*-test` starters; Testcontainers 2 artifacts are `testcontainers-*`).
+
+**Consequences:** One build for all modules; core and protocol stay free of Spring's version choices.
+Versions managed directly by the parent win over the imported BOM — so the parent must manage **whole library
+families**. Learned on day one: managing only `logback-classic` (1.6.8) let the BOM pick `logback-core` 1.6.6 and the
+app failed with `NoSuchMethodError`; the parent now manages both. The web module also needs Failsafe's
+`classesDirectory` set (the repackaged jar hides classes under `BOOT-INF/classes`).

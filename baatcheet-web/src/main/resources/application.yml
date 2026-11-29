@@ -1,0 +1,54 @@
+# Baatcheet web app — shared settings for every profile (docs/specs/02-architecture.md §5, §7).
+spring:
+  application:
+    name: baatcheet-web
+  threads:
+    virtual:
+      enabled: true            # request handling on virtual threads (ADR-004 carried over)
+  jpa:
+    open-in-view: false        # transactions live in services, never in the view layer
+    hibernate:
+      ddl-auto: validate       # Flyway owns the schema; Hibernate only checks it (ADR-009)
+  flyway:
+    enabled: true
+  docker:
+    compose:
+      enabled: false           # only the dev profile starts compose.yaml
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+server:
+  port: 8080
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true          # /actuator/health/liveness and /readiness
+      show-details: never
+
+---
+# dev: local development. Starts PostgreSQL from the repository's compose.yaml via Docker.
+# The path is relative to the working directory of `mvnw -pl baatcheet-web spring-boot:run`.
+spring:
+  config:
+    activate:
+      on-profile: dev
+  docker:
+    compose:
+      enabled: true
+      file: ../compose.yaml
+      lifecycle-management: start-only   # keep the database running between restarts
+
+---
+# prod: everything comes from the environment, e.g. SPRING_DATASOURCE_URL,
+# SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD (see docs/guides/setup.md §6).
+spring:
+  config:
+    activate:
+      on-profile: prod
