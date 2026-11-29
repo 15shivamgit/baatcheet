@@ -24,7 +24,7 @@ rooms, private messages, robust limits, graceful shutdown, and a stress test pro
 | T1.03 | Protocol: command parser | M2 | ✅ 2026-11-29 |
 | T1.04 | Protocol: server-line codec | M2 | ✅ 2026-11-29 |
 | T1.05 | Core: in-memory `ChatService` | M2 | ✅ 2026-11-29 |
-| T1.10 | Core: token-bucket rate limiter | M2 | ☐ |
+| T1.10 | Core: token-bucket rate limiter | M2 | ✅ 2026-11-29 |
 | T1.06 | TCP server: accept loop, config, limits, shutdown | M3 | ☐ |
 | T1.07 | Connection reader: bounded lines, idle timeout, cleanup | M3 | ☐ |
 | T1.08 | Connection writer: outbound queue, slow-consumer policy | M3 | ☐ |
@@ -206,11 +206,22 @@ points vs `char`, `Locale.ROOT` for case conversion.
 **Refs:** [06-security §2.1](../specs/06-security.md#21-resource-limits-all-in-02-architecture-45), FR-106, FR-110
 
 **Steps**
-1. `TokenBucket(capacity, refillPerSecond, Clock)` with `tryConsume()`; refill computed lazily from elapsed nanos.
+1. `TokenBucket(RateLimit, LongSupplier nanoTime)` with `tryConsume()`; refill computed lazily from elapsed nanos.
 2. `ChatService.say/privateMessage/action` call it; empty bucket → `ChatException(E_RATE_LIMITED)`.
 
 **Acceptance**
-- [ ] Tests with a controllable `Clock`: burst of 10 allowed, 11th rejected, 1 token after 200 ms at 5/s.
+- [x] Tests with a controllable time source: burst of 10 allowed, 11th rejected, 1 token after 200 ms at 5/s.
+
+**Notes (done 2026-11-29):**
+- Time source is a `LongSupplier` of **monotonic nanoseconds** (`System::nanoTime`), not `java.time.Clock`:
+  the wall clock can jump backwards on NTP adjustments. Tests pass an `AtomicLong::get` and move time by hand.
+- Exact integer maths: one token per `1e9 / perSecond` ns, remainder carried over; idle time while full is not
+  banked; a time source going backwards adds nothing.
+- `RateLimit(burst, perSecond)` record with `DEFAULT` (10, 5) and `UNLIMITED` (used by concurrency/load tests).
+  `DefaultChatService(Clock, RateLimit, LongSupplier)` is the full constructor; the others use the defaults.
+- One bucket per session, shared by messages, actions and PMs, checked **after** validation (invalid input does not
+  use up the allowance), under the session lock (the bucket itself is not thread-safe).
+- Result: 12 new tests (170 in core); `TokenBucket` 100 % lines and branches.
 
 **Java concepts:** `Clock` injection, `System.nanoTime()` vs wall clock, integer vs floating-point arithmetic.
 

@@ -8,6 +8,8 @@ import dev.baatcheet.core.domain.RoomName;
 import dev.baatcheet.core.error.ChatException;
 import dev.baatcheet.core.event.ChatEvent;
 import dev.baatcheet.core.event.MessagePosted;
+import dev.baatcheet.core.ratelimit.RateLimit;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,7 +33,9 @@ class DefaultChatServiceConcurrencyTest {
 
   private static final Duration TIMEOUT = Duration.ofSeconds(30);
 
-  private final DefaultChatService chat = new DefaultChatService();
+  // These tests send messages as fast as possible on purpose, so rate limiting is switched off.
+  private final DefaultChatService chat =
+      new DefaultChatService(Clock.systemUTC(), RateLimit.UNLIMITED, System::nanoTime);
   private final Map<Session, RecordingSink> sinks = new ConcurrentHashMap<>();
 
   private Session connect() {

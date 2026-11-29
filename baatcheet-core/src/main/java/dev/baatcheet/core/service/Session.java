@@ -3,6 +3,7 @@ package dev.baatcheet.core.service;
 import dev.baatcheet.core.domain.Nickname;
 import dev.baatcheet.core.domain.RoomName;
 import dev.baatcheet.core.port.SessionSink;
+import dev.baatcheet.core.ratelimit.TokenBucket;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -22,14 +23,16 @@ public final class Session {
 
   private final long id;
   private final SessionSink sink;
+  private final TokenBucket rateLimiter; // used only while holding `lock`
   private final List<RoomName> rooms = new CopyOnWriteArrayList<>(); // join order
   private volatile Nickname nickname; // null until registered
   private volatile RoomName activeRoom; // null when not in any room
   private volatile boolean closed;
 
-  Session(long id, SessionSink sink) {
+  Session(long id, SessionSink sink, TokenBucket rateLimiter) {
     this.id = id;
     this.sink = sink;
+    this.rateLimiter = rateLimiter;
   }
 
   /** Unique, increasing id (useful for logs). */
@@ -68,6 +71,10 @@ public final class Session {
 
   SessionSink sink() {
     return sink;
+  }
+
+  TokenBucket rateLimiter() {
+    return rateLimiter;
   }
 
   boolean isMemberOf(RoomName room) {

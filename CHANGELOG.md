@@ -18,3 +18,5 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - T1.05: thread-safe in-memory `ChatService` (`DefaultChatService`): nicknames, rooms, active room,
   messages, actions, private messages, member/room lists, disconnect cleanup and slow-consumer
   handling, with the `SessionSink` port. Concurrency tests for races, ordering and deadlock freedom.
+- T1.10: per-session token-bucket rate limiting (`RateLimit`, `TokenBucket`; default 5 msg/s,
+  burst 10) shared by messages, actions and private messages → `E_RATE_LIMITED`.

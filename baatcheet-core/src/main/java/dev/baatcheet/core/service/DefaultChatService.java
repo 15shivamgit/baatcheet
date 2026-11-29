@@ -15,6 +15,8 @@ import dev.baatcheet.core.event.MessagePosted;
 import dev.baatcheet.core.event.NickChanged;
 import dev.baatcheet.core.event.PrivateMessage;
 import dev.baatcheet.core.port.SessionSink;
+import dev.baatcheet.core.ratelimit.RateLimit;
+import dev.baatcheet.core.ratelimit.TokenBucket;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -26,6 +28,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 
 /**
  * In-memory {@link ChatService} for Phase 1 (docs/specs/02-architecture.md §4.2,
@@ -52,25 +55,40 @@ public final class DefaultChatService implements ChatService {
   private static final int MAX_REASON_CODE_POINTS = 200;
 
   private final Clock clock;
+  private final RateLimit rateLimit;
+  private final LongSupplier nanoTime;
   private final AtomicLong sessionIds = new AtomicLong();
   private final ConcurrentMap<String, Session> sessionsByNick = new ConcurrentHashMap<>();
   private final ConcurrentMap<RoomName, Room> rooms = new ConcurrentHashMap<>();
 
-  /** Uses the system UTC clock. */
+  /** System UTC clock and the default rate limit (5 msg/s, burst 10). */
   public DefaultChatService() {
     this(Clock.systemUTC());
   }
 
-  /** Uses the given clock for message timestamps (inject a fixed clock in tests). */
+  /** The given clock for message timestamps and the default rate limit. */
   public DefaultChatService(Clock clock) {
+    this(clock, RateLimit.DEFAULT, System::nanoTime);
+  }
+
+  /**
+   * Fully configurable constructor.
+   *
+   * @param clock source of message timestamps (wall clock)
+   * @param rateLimit per-session limit for messages, actions and private messages
+   * @param nanoTime monotonic time source for rate limiting, normally {@code System::nanoTime}
+   */
+  public DefaultChatService(Clock clock, RateLimit rateLimit, LongSupplier nanoTime) {
     this.clock = Objects.requireNonNull(clock, "clock");
+    this.rateLimit = Objects.requireNonNull(rateLimit, "rateLimit");
+    this.nanoTime = Objects.requireNonNull(nanoTime, "nanoTime");
     rooms.put(RoomName.GENERAL, new Room(RoomName.GENERAL, true)); // FR-116: always exists
   }
 
   @Override
   public Session connect(SessionSink sink) {
     Objects.requireNonNull(sink, "sink");
-    return new Session(sessionIds.incrementAndGet(), sink);
+    return new Session(sessionIds.incrementAndGet(), sink, new TokenBucket(rateLimit, nanoTime));
   }
 
   @Override
@@ -167,6 +185,7 @@ public final class DefaultChatService implements ChatService {
       RoomName roomName =
           session.activeRoom().orElseThrow(() -> new ChatException(ErrorCode.E_NO_ACTIVE_ROOM));
       MessageText text = MessageText.of(rawText);
+      requireWithinRateLimit(session);
       ChatMessage message = new ChatMessage(roomName, nick, type, text, clock.instant());
       registeredRoom(roomName).broadcast(new MessagePosted(message), slow);
     }
@@ -183,6 +202,7 @@ public final class DefaultChatService implements ChatService {
       Session recipient = findSession(rawRecipient);
       Nickname to = recipient.nickname().orElseThrow(() -> noSuchUser(rawRecipient));
       MessageText text = MessageText.of(rawText);
+      requireWithinRateLimit(session);
       ChatEvent pm = new PrivateMessage(from, to, text, clock.instant());
       deliver(recipient, pm, slow);
       if (recipient != session) {
@@ -306,6 +326,19 @@ public final class DefaultChatService implements ChatService {
         .map(RoomName::parse)
         .orElseGet(() ->
             session.activeRoom().orElseThrow(() -> new ChatException(ErrorCode.E_NO_ACTIVE_ROOM)));
+  }
+
+  /**
+   * Messages, actions and private messages share one bucket per session (06-security §2.1). Checked
+   * after validation, so rejected input does not use up the allowance. Caller holds the session
+   * lock (the bucket is not thread-safe).
+   */
+  private void requireWithinRateLimit(Session session) {
+    if (!session.rateLimiter().tryConsume()) {
+      throw new ChatException(
+          ErrorCode.E_RATE_LIMITED,
+          "Slow down: max %d messages per second".formatted(rateLimit.perSecond()));
+    }
   }
 
   private static void requireOpen(Session session) {

@@ -16,15 +16,18 @@ import dev.baatcheet.core.event.MemberLeft;
 import dev.baatcheet.core.event.MessagePosted;
 import dev.baatcheet.core.event.NickChanged;
 import dev.baatcheet.core.event.PrivateMessage;
+import dev.baatcheet.core.ratelimit.RateLimit;
 import dev.baatcheet.core.service.ChatService.JoinResult;
 import dev.baatcheet.core.service.ChatService.NickResult;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -508,6 +511,78 @@ class DefaultChatServiceTest {
 
       assertThat(bob.isClosed()).isTrue();
       assertThat(alice.isClosed()).isFalse();
+    }
+  }
+
+  @Nested
+  class RateLimiting {
+
+    private final AtomicLong nanos = new AtomicLong();
+    private final DefaultChatService limited =
+        new DefaultChatService(Clock.fixed(NOW, ZoneOffset.UTC), new RateLimit(3, 1), nanos::get);
+
+    private Session member(String nick) {
+      Session s = limited.connect(new RecordingSink());
+      limited.setNickname(s, nick);
+      limited.join(s, "#java");
+      return s;
+    }
+
+    @Test
+    @DisplayName("T1.10: messages beyond the burst -> E_RATE_LIMITED with the limit in the text")
+    void rejectsMessagesBeyondBurst() {
+      Session alice = member("alice");
+      limited.say(alice, "1");
+      limited.say(alice, "2");
+      limited.say(alice, "3");
+
+      assertThatThrownBy(() -> limited.say(alice, "4"))
+          .isInstanceOf(ChatException.class)
+          .hasMessage("Slow down: max 1 messages per second")
+          .extracting(e -> ((ChatException) e).code())
+          .isEqualTo(ErrorCode.E_RATE_LIMITED);
+    }
+
+    @Test
+    @DisplayName("say, /me and /msg share one allowance per session")
+    void allMessageKindsShareOneBucket() {
+      Session alice = member("alice");
+      member("bob");
+      limited.say(alice, "hi");
+      limited.action(alice, "waves");
+      limited.privateMessage(alice, "bob", "psst");
+
+      assertError(ErrorCode.E_RATE_LIMITED, () -> limited.say(alice, "again"));
+      assertError(ErrorCode.E_RATE_LIMITED, () -> limited.action(alice, "again"));
+      assertError(ErrorCode.E_RATE_LIMITED, () -> limited.privateMessage(alice, "bob", "again"));
+    }
+
+    @Test
+    @DisplayName("each session has its own allowance, and it refills over time")
+    void perSessionAndRefills() {
+      Session alice = member("alice");
+      Session bob = member("bob");
+      for (int i = 0; i < 3; i++) {
+        limited.say(alice, "m" + i);
+      }
+      assertError(ErrorCode.E_RATE_LIMITED, () -> limited.say(alice, "too fast"));
+
+      limited.say(bob, "bob is not affected");
+
+      nanos.addAndGet(Duration.ofSeconds(1).toNanos());
+      limited.say(alice, "allowed again after 1 s");
+    }
+
+    @Test
+    @DisplayName("rejected (invalid) messages do not use up the allowance")
+    void invalidMessagesAreFree() {
+      Session alice = member("alice");
+      for (int i = 0; i < 10; i++) {
+        assertError(ErrorCode.E_MESSAGE_INVALID, () -> limited.say(alice, "   "));
+      }
+      limited.say(alice, "1");
+      limited.say(alice, "2");
+      limited.say(alice, "3");
     }
   }
 }
