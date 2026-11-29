@@ -31,6 +31,9 @@ Phase 2 (Spring Boot web chat) — see [docs/tasks/phase-2.md](docs/tasks/phase-
 - T2.09: direct messages — `PUT /api/v1/dm/{username}` (idempotent get-or-create, safe under
   concurrency), `GET /api/v1/dm`, `SEND /app/dm/{username}/messages`; DM events on `/user/queue/dm` to
   every tab of both participants; DMs are invisible to third users; 6 end-to-end tests.
+- T2.10: message history — `GET /api/v1/rooms/{slug}/messages` with `before` / `after` keyset cursors
+  and `limit` 1–100; sender names joined in one query (constant SQL count per page); exact-boundary
+  safe `nextCursor`; members only; 10 tests.
 
 ### Fixed
 - Two simultaneous joins of the same room could fail with HTTP 500 (unique violation aborted the

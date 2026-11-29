@@ -98,6 +98,7 @@ public class ChatStompController {
 
   /** A {@link ChatException} together with the {@code clientMsgId} of the refused message. */
   static final class RejectedMessage extends RuntimeException {
+    @java.io.Serial private static final long serialVersionUID = 1L;
     private final ErrorCode code;
     private final UUID clientMsgId;
 

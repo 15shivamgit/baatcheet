@@ -92,7 +92,7 @@ a phase is not done until its checklist is green (NFR-05).
       `E_FORBIDDEN` event goes to `/user/queue/errors`.
 - [x] Every service method re-checks membership/ownership (do not trust that the interceptor ran — defence in depth). *(REST: `RoomService`, T2.04.)*
 - [x] Private and DM rooms are invisible to non-members: every endpoint returns 404, never 403. *(T2.04.)*
-- [ ] History endpoint checks membership for every page request.
+- [x] History endpoint checks membership for every page request. *(T2.10, `MessageHistoryIT`)*
 
 ### 3.5 Browser security
 

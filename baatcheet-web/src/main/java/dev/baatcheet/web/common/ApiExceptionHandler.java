@@ -14,6 +14,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
  * Turns errors into RFC 9457 Problem Details with the shared {@code code} field (05-api §1). The
@@ -42,6 +43,12 @@ public class ApiExceptionHandler {
             .toList();
     problem.setProperty("errors", errors);
     return problem;
+  }
+
+  /** A query or path parameter of the wrong type, e.g. {@code ?before=abc}. */
+  @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+  ProblemDetail wrongParameterType(MethodArgumentTypeMismatchException e) {
+    return problem(ErrorCode.E_BAD_ARGS, "Invalid value for parameter '" + e.getName() + "'");
   }
 
   @ExceptionHandler(HttpMessageNotReadableException.class)

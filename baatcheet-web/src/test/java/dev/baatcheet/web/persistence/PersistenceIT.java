@@ -164,8 +164,8 @@ class PersistenceIT {
       aliceId = user("alice").getId();
     }
 
-    private List<Long> ids(List<MessageEntity> page) {
-      return page.stream().map(MessageEntity::getId).toList();
+    private List<Long> ids(List<MessageRow> page) {
+      return page.stream().map(MessageRow::id).toList();
     }
 
     @Test
@@ -178,22 +178,20 @@ class PersistenceIT {
         writer.insert(otherRoom, aliceId, MessageType.TEXT, "noise " + i, null); // must not leak
       }
 
-      List<MessageEntity> first = messages.findByRoomIdOrderByIdDesc(roomId, Limit.of(50));
+      List<MessageRow> first = messages.findPageBefore(roomId, Long.MAX_VALUE, Limit.of(50));
       assertThat(ids(first)).isEqualTo(descending(stored, 119, 70));
-      assertThat(first.getFirst().getContent()).isEqualTo("m119");
+      assertThat(first.getFirst().content()).isEqualTo("m119");
+      assertThat(first.getFirst().sender()).isEqualTo("alice"); // joined in the same query
 
-      long cursor = first.getLast().getId();
-      List<MessageEntity> second =
-          messages.findByRoomIdAndIdLessThanOrderByIdDesc(roomId, cursor, Limit.of(50));
+      long cursor = first.getLast().id();
+      List<MessageRow> second = messages.findPageBefore(roomId, cursor, Limit.of(50));
       assertThat(ids(second)).isEqualTo(descending(stored, 69, 20));
 
-      cursor = second.getLast().getId();
-      List<MessageEntity> last =
-          messages.findByRoomIdAndIdLessThanOrderByIdDesc(roomId, cursor, Limit.of(50));
+      cursor = second.getLast().id();
+      List<MessageRow> last = messages.findPageBefore(roomId, cursor, Limit.of(50));
       assertThat(ids(last)).isEqualTo(descending(stored, 19, 0)); // 20 < 50: no more pages
 
-      assertThat(messages.findByRoomIdAndIdLessThanOrderByIdDesc(roomId, stored[0], Limit.of(50)))
-          .isEmpty();
+      assertThat(messages.findPageBefore(roomId, stored[0], Limit.of(50))).isEmpty();
     }
 
     @Test
@@ -204,10 +202,7 @@ class PersistenceIT {
               .map(i -> writer.insert(roomId, aliceId, MessageType.TEXT, "m" + i, null).id())
               .toArray();
 
-      assertThat(
-              ids(
-                  messages.findByRoomIdAndIdGreaterThanOrderByIdAsc(
-                      roomId, stored[6], Limit.of(50))))
+      assertThat(ids(messages.findPageAfter(roomId, stored[6], Limit.of(50))))
           .containsExactly(stored[7], stored[8], stored[9]);
     }
 

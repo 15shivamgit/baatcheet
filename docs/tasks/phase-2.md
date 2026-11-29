@@ -44,7 +44,7 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 | T2.07 | Subscription / destination authorization | M6 | ✅ 2026-11-29 |
 | T2.08 | Messaging: persist-then-publish, acks, system events | M6 | ✅ 2026-11-29 |
 | T2.09 | Direct messages | M6 | ✅ 2026-11-29 |
-| T2.10 | Message history API (keyset pagination) | M6 | ☐ |
+| T2.10 | Message history API (keyset pagination) | M6 | ✅ 2026-11-29 |
 | T2.11 | Web UI | M6 | ☐ |
 | T2.12 | Error handling (Problem Details + STOMP errors) | M7 | ☐ |
 | T2.13 | Rate limiting | M7 | ☐ |
@@ -243,6 +243,21 @@ real-time endpoint.
 **Refs:** FR-208, [05-api §2.3](../specs/05-api.md#23-messages-history)
 - `before`/`after` cursors, `limit` 1–100; DTO projection query (no N+1); membership check.
 - **Accept:** tests for empty room, exact page boundary, `nextCursor = null` on last page, `after` gap fill.
+  ✅ *(`MessageHistoryIT`, 10 tests.)*
+
+**Notes (2026-11-29):**
+- `GET /api/v1/rooms/{slug}/messages` (`MessageController` → `MessageService.history`), same endpoint for DMs.
+  No cursor = newest page; `before` = older, newest first; `after` = gap fill, oldest first.
+- Two JPQL keyset queries return `MessageRow` (sender username via `LEFT JOIN users`), so a page costs three
+  statements (room, membership, page) whether 1 or 10 people wrote it — asserted with Hibernate statistics.
+  They replace the entity-returning derived finders from T2.02; `PersistenceIT` now tests the new queries.
+- **Exact boundary:** the service reads `limit + 1` rows; `nextCursor` is set only if the extra row exists. The
+  spec's earlier rule ("null if fewer than limit rows") would have sent clients to an empty extra page.
+- Validation → `400 E_BAD_ARGS`: both cursors, `limit` outside 1–100, `before < 1`, `after < 0`, non-numeric
+  values (new `MethodArgumentTypeMismatchException` handler, before that Spring answered without `code`).
+- Members only (06-security checklist item ticked): `403 E_NOT_IN_ROOM` for public rooms, `404` for private
+  rooms, DMs of others and unknown rooms. Public history is not readable before joining.
+- Deleted messages (Phase 3) will come back with `content: null, deleted: true`.
 
 ## T2.11 — Web UI
 **Refs:** FR-213, NFR-10, [04-protocol §3.4](../specs/04-protocol.md#34-client-behaviour-rules), ADR-012

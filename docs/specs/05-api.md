@@ -94,7 +94,7 @@ Login failure always returns `401 E_UNAUTHORIZED` with the same message for unkn
 
 | Method & path | Query | Response | FR |
 |---|---|---|---|
-| `GET /api/v1/rooms/{slug}/messages` | `before=<id>` (older page) **or** `after=<id>` (gap fill), `limit` 1–100 (default 50) | `200` `MessagePage` | FR-208 |
+| `GET /api/v1/rooms/{slug}/messages` | no cursor (newest page), `before=<id>` (older page, ≥ 1) **or** `after=<id>` (gap fill, ≥ 0), `limit` 1–100 (default 50); both cursors, a bad limit or a non-numeric value → `400 E_BAD_ARGS`. Members only: `403 E_NOT_IN_ROOM` (public), `404` (private, DM, unknown) | `200` `MessagePage` | FR-208 |
 | `PATCH /api/v1/messages/{id}` | `{ "content": "…" }` | `200` `MessageDto` (REST alternative to the STOMP edit) | FR-305 |
 | `DELETE /api/v1/messages/{id}` | — | `204` | FR-305 |
 
@@ -106,7 +106,8 @@ Login failure always returns `401 E_UNAUTHORIZED` with the same message for unkn
       "createdAt": "…", "editedAt": null, "deleted": false }
   ],
   "nextCursor": 1951        // pass as before= (or after=) to get the next page; null when no more
-}
+}                            // (also null when the last page is exactly full: the server reads limit + 1 rows)
+// sender: null for system messages and deleted accounts; content: null when deleted (Phase 3)
 ```
 
 ### 2.4 Direct messages

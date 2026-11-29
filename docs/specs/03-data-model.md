@@ -191,7 +191,7 @@ SELECT m.id, m.type, m.content, m.created_at, m.edited_at, m.deleted_at, u.usern
 FROM messages m LEFT JOIN users u ON u.id = m.sender_id
 WHERE m.room_id = :roomId AND (:before IS NULL OR m.id < :before)
 ORDER BY m.id DESC
-LIMIT :limit;          -- limit ≤ 100; nextCursor = smallest id in the page, or null if fewer than limit rows
+LIMIT :limit + 1;      -- limit ≤ 100; the extra row only says "there is more": nextCursor = smallest id in the page, else null
 
 -- Idempotent insert (FR-210)
 INSERT INTO messages (room_id, sender_id, type, content, client_msg_id)
@@ -216,10 +216,12 @@ GROUP BY rm.room_id;
 - **No JPA associations** (ADR-017): entities hold ids (`roomId`, `senderId`, `createdBy`; `room_members` uses an
   embedded record key `RoomMemberId(roomId, userId)`). Cross-table reads are explicit JPQL or DTO projections.
 - Messages are written by `MessageWriter` (`INSERT … ON CONFLICT … RETURNING` via `JdbcClient`) and read through
-  JPA; `MessageEntity` is `@Immutable`. History uses derived keyset queries with Spring Data `Limit`
-  (`findByRoomIdAndIdLessThanOrderByIdDesc`, …) instead of the nullable-parameter SQL sketched above.
-- `created_at` values are set by the application (from a `Clock`) for JPA inserts and by the database default for
-  `MessageWriter` inserts.
+  JPA; `MessageEntity` is `@Immutable`. History uses two JPQL keyset queries returning a `MessageRow` DTO with
+  the sender's username joined in (`findPageBefore`, `findPageAfter`, Spring Data `Limit`) instead of the
+  nullable-parameter SQL sketched above; the newest page is `before = Long.MAX_VALUE`. The service asks for
+  `limit + 1` rows to know whether a next page exists.
+- `created_at` values are set by the application (from a `Clock`, millisecond precision), also for
+  `MessageWriter` inserts (since T2.08).
 - `spring.jpa.open-in-view=false`; transactions live in services (`@Transactional`), never in controllers.
 - `spring.jpa.hibernate.ddl-auto=validate` — Flyway owns the schema, Hibernate only checks it.
 - Map enums with `@Enumerated(EnumType.STRING)`.
