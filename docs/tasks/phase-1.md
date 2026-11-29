@@ -31,7 +31,7 @@ rooms, private messages, robust limits, graceful shutdown, and a stress test pro
 | T1.09 | Command handler: wire all commands | M3 | ✅ 2026-11-29 |
 | T1.11 | CLI client | M3 | ✅ 2026-11-29 |
 | T1.12 | Logging with MDC + `/stats` | M4 | ✅ 2026-11-29 |
-| T1.13 | Integration tests + architecture rules | M4 | ☐ |
+| T1.13 | Integration tests + architecture rules | M4 | ✅ 2026-11-29 |
 | T1.14 | Stress test & measurements | M4 | ☐ |
 | T1.15 | Packaging, README, release `v0.1.0` | M4 | ☐ |
 
@@ -404,7 +404,21 @@ These four tasks were built on one branch because none is runnable without the o
    (core is transport-agnostic).
 
 **Acceptance**
-- [ ] `.\mvnw.cmd verify` green; coverage gates pass.
+- [x] `.\mvnw.cmd verify` green; coverage gates pass.
+
+**Notes (done 2026-11-29):**
+- Steps 1–2 (`TestClient`, `TcpServerIT` with every Gherkin scenario, idle timeout, server full, shutdown) were
+  already delivered with T1.06–T1.09; `LoggingIT` came with T1.12.
+- Architecture rules now exist in **all four modules** (20 rules, listed in 07-testing §8): module boundaries,
+  core layering (`domain/error/event/ratelimit` ↛ `service/port`), no package cycles, SLF4J-only logging in the
+  server, protocol-only client, "only `Main` touches the terminal", no `java.util.logging`, no generic exceptions.
+  Two rules were broken on purpose to prove they fail with the exact class and line.
+- Refactor for the terminal rule: the CLI entry point moved from `CliClient.main` to a new `cli.Main`
+  (`CliClient` is now package-private and fully injectable); the shaded jar's main class changed accordingly.
+- Removed the placeholder `BuildSmokeTest`s (the enforcer already checks the JDK) and the unused Mockito
+  dependency of the TCP module.
+- Traceability table FR/NFR → tests added (07-testing §9): every Phase 1 FR is covered; NFR-01/03 wait for T1.14.
+- Phase 1 security checklist (06-security §2) ticked, with the tests that cover each item.
 
 ---
 

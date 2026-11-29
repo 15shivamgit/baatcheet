@@ -21,26 +21,31 @@ a phase is not done until its checklist is green (NFR-05).
 
 ### 2.1 Resource limits (all in 02-architecture §4.5)
 
-- [ ] Max total connections (Semaphore) and per-IP connections → `ERR E_SERVER_FULL` + close.
-- [ ] Bounded line reader: hard 4,096-byte limit; never use unbounded `BufferedReader.readLine()` on untrusted
+- [x] Max total connections (Semaphore) and per-IP connections → `ERR E_SERVER_FULL` + close.
+- [x] Bounded line reader: hard 4,096-byte limit; never use unbounded `BufferedReader.readLine()` on untrusted
       input (an attacker could send gigabytes without a newline).
-- [ ] Idle timeout via `Socket.setSoTimeout` → `ERR E_IDLE_TIMEOUT` + close.
-- [ ] Bounded outbound queue; slow consumers disconnected (ADR-005).
-- [ ] Token-bucket rate limit for chat messages and PMs (5/s, burst 10).
-- [ ] Invalid UTF-8 is decoded with replacement characters (`CodingErrorAction.REPLACE`), never crashes the reader.
+- [x] Idle timeout via `Socket.setSoTimeout` → `ERR E_IDLE_TIMEOUT` + close.
+- [x] Bounded outbound queue; slow consumers disconnected (ADR-005).
+- [x] Token-bucket rate limit for chat messages and PMs (5/s, burst 10).
+- [x] Invalid UTF-8 is decoded with replacement characters (`CodingErrorAction.REPLACE`), never crashes the reader.
 
 ### 2.2 Input validation
 
-- [ ] Every value from the network goes through a core value type (`Nickname`, `RoomName`, message rules) before
+- [x] Every value from the network goes through a core value type (`Nickname`, `RoomName`, message rules) before
       it is used — see [01-requirements §1](01-requirements.md#1-shared-validation-rules).
-- [ ] The sender nickname always comes from the server-side session, never from client input.
+- [x] The sender nickname always comes from the server-side session, never from client input.
 
 ### 2.3 Output safety (terminal injection)
 
-- [ ] Server strips C0/C1 control characters (U+0000–U+001F, U+007F–U+009F) from all user text, so ESC (`\u001B`)
+- [x] Server strips C0/C1 control characters (U+0000–U+001F, U+007F–U+009F) from all user text, so ESC (`\u001B`)
       sequences can never reach other clients.
-- [ ] CLI client also strips control characters from received text before printing (defence in depth), and only
+- [x] CLI client also strips control characters from received text before printing (defence in depth), and only
       the client itself adds ANSI colour codes.
+
+**Phase 1 checklist status (2026-11-29, T1.13):** all items above are implemented and covered by tests —
+`TcpServerIT` (limits, idle timeout, slow consumer, line length, escape codes), `BoundedLineReaderTest`
+(limit, invalid UTF-8), `TokenBucketTest` / `DefaultChatServiceTest` (rate limit, sender from session),
+`TextSanitizerTest` and `RendererTest` (control characters on both sides).
 
 ### 2.4 Known limitations (accepted for Phase 1)
 

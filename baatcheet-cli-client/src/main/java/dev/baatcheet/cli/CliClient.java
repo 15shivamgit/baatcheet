@@ -4,7 +4,6 @@ import dev.baatcheet.protocol.ServerLine;
 import dev.baatcheet.protocol.ServerLineCodec;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
-import java.io.Console;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
@@ -12,9 +11,7 @@ import java.io.PrintStream;
 import java.io.Writer;
 import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.time.ZoneId;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -28,8 +25,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * timeout never fires, FR-114; its {@code PONG} replies are not shown). The main thread waits until
  * the server sends {@code BYE} or closes the connection. End of keyboard input (Ctrl+Z / Ctrl+D)
  * sends {@code /quit}.
+ *
+ * <p>Keyboard and screen are passed in, so the whole client runs in tests; only {@link Main}
+ * touches the real terminal.
  */
-public final class CliClient {
+final class CliClient {
 
   private static final int CONNECT_TIMEOUT_MILLIS = 5_000;
 
@@ -46,28 +46,6 @@ public final class CliClient {
     this.keyboard = Objects.requireNonNull(keyboard, "keyboard");
     this.screen = Objects.requireNonNull(screen, "screen");
     this.renderer = Objects.requireNonNull(renderer, "renderer");
-  }
-
-  public static void main(String[] args) {
-    if (ClientOptions.wantsHelp(args)) {
-      System.out.print(ClientOptions.USAGE);
-      return;
-    }
-    Console console = System.console();
-    boolean terminal = console != null && console.isTerminal();
-    ClientOptions options;
-    try {
-      options = ClientOptions.parse(args, terminal);
-    } catch (IllegalArgumentException e) {
-      System.err.println(e.getMessage());
-      System.err.print(ClientOptions.USAGE);
-      System.exit(2);
-      return;
-    }
-    Charset inputCharset = console != null ? console.charset() : Charset.defaultCharset();
-    BufferedReader keyboard = new BufferedReader(new InputStreamReader(System.in, inputCharset));
-    Renderer renderer = new Renderer(options.color(), ZoneId.systemDefault());
-    System.exit(new CliClient(options, keyboard, System.out, renderer).run());
   }
 
   /**

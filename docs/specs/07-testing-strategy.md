@@ -105,7 +105,47 @@ Coverage is a floor, not a goal: a test without meaningful assertions does not c
 .\mvnw.cmd -pl baatcheet-load-tests gatling:test   # Phase 3 load test
 ```
 
-## 8. Manual test checklist (before each release)
+## 8. Architecture rules (ArchUnit, run with `./mvnw test`)
+
+| Module | Rules |
+|---|---|
+| core | no `java.net`, Spring, Jakarta, Redis, Logback or other Baatcheet modules; `domain`/`error`/`event`/`ratelimit` never depend on `service`/`port`; packages free of cycles; no standard streams, no `java.util.logging`, no generic exceptions |
+| protocol | no `java.io`/`java.net`, SLF4J, Logback, frameworks or other Baatcheet modules; `command` package never depends on the parser/codec; same coding rules as core |
+| tcp-server | no dependency on `cli`/`web`; SLF4J API only (no Logback classes); only `Main` may use `System.out/err/in`; coding rules |
+| cli-client | only the `protocol` module (no core, tcp, web, SLF4J or Logback); only `Main` may use the terminal; coding rules |
+
+The rules were checked to actually fail by introducing a deliberate violation (a `System.out.println` in the TCP
+module, a `domain → service` dependency in core) — each was reported with the class and line.
+
+## 9. Phase 1 traceability (requirement → tests), 2026-11-29
+
+| Req | Verified by |
+|---|---|
+| FR-101 | `DefaultChatServiceTest`, `TcpServerIT` |
+| FR-102 | `NicknameTest`, `DefaultChatServiceTest`, `DefaultChatServiceConcurrencyTest` (race), `CommandHandlerTest`, `TcpServerIT` |
+| FR-103 | `CommandHandlerTest`, `RoomNameTest` |
+| FR-104 / FR-105 | `DefaultChatServiceTest`, `CommandHandlerTest`, `RoomNameTest` |
+| FR-106 | `DefaultChatServiceTest`, `MessageTextTest`, `TcpServerIT` |
+| FR-107 – FR-109, FR-111, FR-115 | `DefaultChatServiceTest` (+ `CommandHandlerTest` for the wire format) |
+| FR-110 | `DefaultChatServiceTest`, `CommandHandlerTest` |
+| FR-112 | `CommandTypeTest`, `CommandHandlerTest` |
+| FR-113 | `DefaultChatServiceTest`, `CommandHandlerTest`, `TcpServerIT` |
+| FR-114 | `CliClientTest` (auto-ping, hidden PONG) |
+| FR-116 | `DefaultChatServiceTest`, `TcpServerIT` |
+| FR-117 | `TcpServerIT.gracefulShutdown` |
+| FR-118 | `CliClientTest`, `RendererTest`, `CliArchitectureTest` |
+| FR-119 | `ServerStatsTest`, `CommandHandlerTest` |
+| NFR-01 / NFR-03 | *T1.14 stress test (pending)* |
+| NFR-04 | `DefaultChatServiceConcurrencyTest`, `TcpServerIT` (same order for every member) |
+| NFR-05 | Security checklist [06-security §2](06-security.md#2-phase-1--tcp-server-controls) — all ticked |
+| NFR-06 | `*ArchitectureTest` in every module; JaCoCo gates (core 99 %, protocol 100 %, tcp 87 %, cli 85 % lines) |
+| NFR-07 | `LoggingIT` |
+| NFR-09 | Measured manually: shaded jar ready in ≈ 0.95 s |
+
+Every Phase 1 FR has at least one automated test; test names/`@DisplayName`s carry the FR id, so this table can
+be regenerated with a search for `FR-1` in `src/test`.
+
+## 10. Manual test checklist (before each release)
 
 - [ ] Two CLI clients + one `ncat` client chat in 2 rooms; PMs work; `/quit` cleanup visible. *(v0.1.0)*
 - [ ] Two browsers (one private window) register, chat, DM, reload page → history intact. *(v0.2.0)*

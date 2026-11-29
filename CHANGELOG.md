@@ -29,6 +29,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - T1.12: `ServerStats` (connections, messages, 60-second message rate) and a full `/stats`
   reply; INFO/WARN/DEBUG logging with session and nickname MDC that never contains message
   content; rolling log file `logs/baatcheet-tcp.log`.
+- T1.13: ArchUnit rules in every module (boundaries, layering, cycles, logging and terminal
+  rules); requirement → test traceability table; Phase 1 security checklist completed.
+
+### Changed
+- CLI entry point is now `dev.baatcheet.cli.Main` (was `CliClient.main`).
 
 ### Fixed
 - A UTF-8 byte order mark before the first line (sent by Windows PowerShell pipes) no longer
