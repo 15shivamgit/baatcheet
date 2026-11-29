@@ -49,7 +49,7 @@ uses the same Docker daemon.
 
 | Tool | How to get it | Usage |
 |---|---|---|
-| Our CLI client | built in T1.11 | `java -jar baatcheet-cli-client/target/baatcheet-cli-client-0.1.0.jar --nick=alice` |
+| Our CLI client | built in T1.11 | `java -jar baatcheet-cli-client/target/baatcheet-cli-client.jar --nick=alice` |
 | `ncat` | comes with [Nmap](https://nmap.org/download) for Windows | `ncat localhost 5555` |
 | Windows Telnet client | `dism /online /Enable-Feature /FeatureName:TelnetClient` (admin terminal) | `telnet localhost 5555` |
 | Port check | built into PowerShell | `Test-NetConnection localhost -Port 5555` |
@@ -64,8 +64,8 @@ Run from the repository root (`d:\Code\java-project`). On Windows use `.\mvnw.cm
 | Full check (integration tests, coverage, formatting) | `.\mvnw.cmd verify` |
 | Fix formatting | `.\mvnw.cmd spotless:apply` |
 | Build runnable jars | `.\mvnw.cmd package -DskipTests` |
-| Run the TCP server | `java -jar baatcheet-tcp-server\target\baatcheet-tcp-server-0.1.0-SNAPSHOT.jar --port=5555` |
-| Run the CLI client | `java -jar baatcheet-cli-client\target\baatcheet-cli-client-0.1.0-SNAPSHOT.jar --nick=alice` |
+| Run the TCP server | `java -jar baatcheet-tcp-server\target\baatcheet-tcp-server.jar --port=5555` |
+| Run the CLI client | `java -jar baatcheet-cli-client\target\baatcheet-cli-client.jar --nick=alice` |
 | Run one test class | `.\mvnw.cmd -pl baatcheet-core -Dtest=NicknameTest test` |
 | Phase 2: start Postgres | `docker compose up -d postgres` |
 | Phase 2: run the web app | `.\mvnw.cmd -pl baatcheet-web spring-boot:run -Dspring-boot.run.profiles=dev` |

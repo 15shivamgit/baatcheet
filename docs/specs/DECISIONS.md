@@ -19,6 +19,7 @@ to change a decision, add a new ADR that *supersedes* the old one and update the
 | ADR-012 | Plain HTML/CSS/JS frontend served by Spring Boot | Accepted | 2026-11-29 |
 | ADR-013 | `BIGINT` identity ids; message order = id order | Accepted | 2026-11-29 |
 | ADR-014 | SLF4J + Logback for logging | Accepted | 2026-11-29 |
+| ADR-015 | The accept loop only accepts; admission runs on virtual threads | Accepted | 2026-11-29 |
 
 Template for new ADRs:
 
@@ -230,3 +231,22 @@ authorization checks on every message/room access are mandatory (they are anyway
 `cli-client`, `web`). Libraries (`core`, `protocol`) depend only on `slf4j-api`.
 
 **Consequences:** Same logging style in every phase; MDC for session/user context.
+
+## ADR-015: The accept loop only accepts; admission runs on virtual threads
+**Status:** Accepted · **Date:** 2026-11-29
+
+**Context:** The T1.14 stress test (1,000 clients connecting in ~8 s) aborted with `Connection refused`. A probe
+showed that Windows client editions cap the listen backlog at 200 and *refuse* (RST) further connections instead of
+dropping the SYN as Linux does. The accept loop did the whole admission itself — limits, session creation, thread
+start, logging — and stalled for ~230 ms under load, long enough to overflow the backlog.
+
+**Options considered:** larger backlog only (capped by the OS, does not help) · several accept threads (more
+complexity, same per-socket work) · **minimal accept loop + one short-lived virtual thread per socket for
+admission** · NIO selector for accepting (out of scope, ADR-004).
+
+**Decision:** The platform `accept` thread only calls `accept()` and starts an `admit` virtual thread per socket;
+limit checks, `ClientConnection` creation and logging happen there. Backlog requested: 1,024.
+
+**Consequences:** The OS queue drains as fast as `accept()` returns; admission work scales with virtual threads.
+Clients may still see refusals during extreme bursts on Windows (the 200 cap), so the load generator retries
+connects with backoff and reports the count. Limits are still enforced exactly (semaphore + per-IP counters).

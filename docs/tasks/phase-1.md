@@ -33,7 +33,7 @@ rooms, private messages, robust limits, graceful shutdown, and a stress test pro
 | T1.12 | Logging with MDC + `/stats` | M4 | ✅ 2026-11-29 |
 | T1.13 | Integration tests + architecture rules | M4 | ✅ 2026-11-29 |
 | T1.14 | Stress test & measurements | M4 | ✅ 2026-11-29 |
-| T1.15 | Packaging, README, release `v0.1.0` | M4 | ☐ |
+| T1.15 | Packaging, README, release `v0.1.0` | M4 | ✅ 2026-11-29 |
 
 Recommended order is the table order (T1.10 is done right after T1.05 because the handler needs it).
 
@@ -458,18 +458,49 @@ These four tasks were built on one branch because none is runnable without the o
 **Refs:** [08-roadmap §4–5](../specs/08-roadmap.md#4-release-versioning)
 
 **Steps**
-1. Maven Shade plugin → `baatcheet-tcp-server-0.1.0.jar` and `baatcheet-cli-client-0.1.0.jar` runnable with `java -jar`.
+1. Maven Shade plugin → `target/baatcheet-tcp-server.jar` and `target/baatcheet-cli-client.jar` (version-free `finalName`) runnable with `java -jar`.
 2. Root README: what it is, how to run (2 commands), protocol summary, link to docs, screenshot.
 3. `CHANGELOG.md` entry; bump version to `0.1.0`; tag `v0.1.0`; then bump to `0.2.0-SNAPSHOT`.
 4. Phase gate checklist (08-roadmap §5) + retrospective below.
 
 **Acceptance**
-- [ ] From a clean clone: `.\mvnw.cmd package` then `java -jar …server.jar` and `java -jar …client.jar --nick=alice` work.
+- [x] From a clean clone: `.\mvnw.cmd package` then `java -jar …server.jar` and `java -jar …client.jar --nick=alice` work.
+      *(Verified on a fresh `git clone` of the release commit before tagging: build with all tests, then server and
+      client jars chatting.)*
+
+**Notes (done 2026-11-29):** version-free jar names via `finalName`; README rewritten (quick start, example
+session, features, quality numbers, architecture); CHANGELOG reorganised for the first release (features, issues
+found during development, known limitations); ADR-015; phase gate and retrospective below; tag `v0.1.0`, then
+`0.2.0-SNAPSHOT`.
 
 ---
 
-## Retrospective (fill in at the end of the phase)
+## Phase gate (08-roadmap §5) — 2026-11-29
 
-- Went well:
-- To change:
-- Estimate vs actual:
+- [x] All MUST requirements of the phase are implemented and have tests — every FR-101…FR-119 has automated tests
+      ([traceability](../specs/07-testing-strategy.md#9-phase-1-traceability-requirement--tests-2026-11-29)).
+- [x] Spec documents updated to match reality — specs carry "changed in T1.xx" notes; [docs/README](../README.md)
+      status set to *Implemented* for Phase 1.
+- [x] New decisions recorded in DECISIONS.md — ADR-015 (accept loop only accepts). Smaller design changes are
+      recorded in the task notes and specs (dead-room flag, `CommandParseException`, millisecond config keys,
+      encode-once broadcasts).
+- [x] Next phase's task file refined — [phase-2.md](phase-2.md) gate notes: Spring Boot 4.2.0 is the latest stable.
+- [x] Retrospective — below.
+
+## Retrospective
+
+- **Went well**
+  - Spec first paid off: design review caught a lost-join race (T1.05) and a module-dependency conflict (T1.03)
+    before any code relied on them.
+  - Tests at every level — unit, concurrency (races, ordering, deadlock), socket integration, logging, stress —
+    with each new kind of test finding something the previous kind missed.
+  - Measuring before optimising: JFR showed the writer path after the first guess (encoding) did not help alone.
+- **To change**
+  - Run the real jars manually and under load *earlier*: the PowerShell byte-order-mark bug, the `baatcheet.log.*`
+    startup failure and the Windows accept-backlog issue only appeared outside unit tests.
+  - Set performance targets after a quick baseline on the target machine; LT-1 (100 k deliveries/s with a
+    co-located generator) was too ambitious for a 4-core laptop.
+  - Treat Windows specifics as first-class (shell encodings, backlog cap, paths with spaces in scripts).
+  - Add CI (P-22) so every push runs `verify`, now that the repository is on GitHub.
+- **Estimate vs actual:** estimated ~19 working days; built in one AI-assisted session on 2026-11-29. The estimates
+  assumed solo part-time work; keep them for planning Phase 2 solo, and record actuals again.

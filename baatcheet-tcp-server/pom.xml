@@ -7,7 +7,7 @@
   <parent>
     <groupId>dev.baatcheet</groupId>
     <artifactId>baatcheet-parent</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
   </parent>
 
   <artifactId>baatcheet-tcp-server</artifactId>
@@ -41,8 +41,10 @@
   </dependencies>
 
   <build>
+    <!-- Stable file name for docs and scripts: target/baatcheet-tcp-server.jar -->
+    <finalName>${project.artifactId}</finalName>
     <plugins>
-      <!-- Runnable fat jar: java -jar baatcheet-tcp-server-<version>.jar (T1.15, pulled forward) -->
+      <!-- Runnable fat jar: java -jar target/baatcheet-tcp-server.jar -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-shade-plugin</artifactId>

@@ -31,6 +31,7 @@ docs/
 │   ├── phase-1.md                pure-Java TCP server + CLI client      → v0.1.0
 │   ├── phase-2.md                Spring Boot + WebSocket + PostgreSQL   → v0.2.0
 │   └── phase-3.md                presence, Redis scale-out, Docker, load tests → v1.0.0
+├── reports/                      ← measurement reports (e.g. Phase 1 stress test)
 └── guides/                       ← practical help while developing
     ├── setup.md                  install JDK 25, IDE, Docker; build & run commands
     ├── spec-driven-workflow.md   how to use these docs day-to-day; Definition of Done
@@ -65,9 +66,11 @@ Every task lists the FR/NFR IDs it satisfies; every FR lists the tasks that impl
 
 | Document | Status | Last reviewed |
 |---|---|---|
-| specs/00 – 08 | Draft v1, ready for Phase 1 | 2026-11-29 |
-| DECISIONS.md | ADR-001 … ADR-014 accepted | 2026-11-29 |
-| tasks/phase-1.md | Ready | 2026-11-29 |
-| tasks/phase-2.md, phase-3.md | Planned (refine before starting the phase) | 2026-11-29 |
+| specs/00 – 08 | **Implemented** for Phase 1 (v0.1.0); Phase 2/3 sections still Draft | 2026-11-29 |
+| DECISIONS.md | ADR-001 … ADR-015 accepted | 2026-11-29 |
+| tasks/phase-1.md | **Implemented** — released as v0.1.0 | 2026-11-29 |
+| tasks/phase-2.md | Ready to refine (Phase 1 gate notes added) | 2026-11-29 |
+| tasks/phase-3.md | Planned | 2026-11-29 |
+| reports/ | [Phase 1 stress test](reports/2026-11-29-phase1-stress.md) | 2026-11-29 |
 
 Status values: **Draft** → **Ready** (approved to implement) → **Implemented** (code matches) → **Superseded**.

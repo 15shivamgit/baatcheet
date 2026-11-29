@@ -5,47 +5,46 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+Phase 2 (Spring Boot web chat) — see [docs/tasks/phase-2.md](docs/tasks/phase-2.md).
+
+## [0.1.0] - 2026-11-29
+
+First release: **Phase 1 — pure-Java TCP chat server and terminal client.**
+
 ### Added
-- Spec-driven documentation under `docs/` (specs, ADRs, task lists, guides).
-- T1.01: Maven multi-module build (`core`, `protocol`, `tcp-server`, `cli-client`), Maven Wrapper,
-  Java 25 enforcement, Spotless formatting, JaCoCo coverage gates, ArchUnit dependency rules.
-- T1.02: core domain types (`Nickname`, `RoomName`, `MessageText`, `ChatMessage`), `ErrorCode` +
-  `ChatException`, control-character `TextSanitizer`, sealed `ChatEvent` hierarchy.
-- T1.03: `CommandParser` for Baatcheet Text Protocol v1, sealed `Command` records, `CommandType`
-  (usage/help source), `CommandParseException` with `E_UNKNOWN_COMMAND` / `E_BAD_ARGS`.
-- T1.04: sealed `ServerLine` records for all 14 server line types and `ServerLineCodec`
-  (exact spec encoding, millisecond UTC timestamps, lenient decoding, CR/LF injection guard).
-- T1.05: thread-safe in-memory `ChatService` (`DefaultChatService`): nicknames, rooms, active room,
-  messages, actions, private messages, member/room lists, disconnect cleanup and slow-consumer
-  handling, with the `SessionSink` port. Concurrency tests for races, ordering and deadlock freedom.
-- T1.10: per-session token-bucket rate limiting (`RateLimit`, `TokenBucket`; default 5 msg/s,
-  burst 10) shared by messages, actions and private messages → `E_RATE_LIMITED`.
-- T1.06–T1.09: working TCP chat server — `TcpChatServer` (global and per-IP limits, graceful
-  shutdown), `ClientConnection` (reader/writer virtual threads, bounded queue, slow-consumer
-  handling, idle timeout), `BoundedLineReader`, `CommandHandler` for every command, layered
-  `ServerConfig`, runnable shaded jar. Unit tests plus 12 socket-level integration tests.
-- T1.11: terminal client (`baatcheet-cli-client`): readable, colourised output with sanitized
-  network text, auto-ping with hidden replies, `/quit` on end of input, runnable shaded jar.
-- T1.12: `ServerStats` (connections, messages, 60-second message rate) and a full `/stats`
-  reply; INFO/WARN/DEBUG logging with session and nickname MDC that never contains message
-  content; rolling log file `logs/baatcheet-tcp.log`.
-- T1.13: ArchUnit rules in every module (boundaries, layering, cycles, logging and terminal
-  rules); requirement → test traceability table; Phase 1 security checklist completed.
+- **TCP chat server** (`baatcheet-tcp-server`): nicknames, rooms with an active room, room messages,
+  `/me` actions, private messages, `/who`, `/rooms`, `/help`, `/ping`, `/stats`, `/quit`
+  ([Baatcheet Text Protocol v1](docs/specs/04-protocol.md)).
+- **Terminal client** (`baatcheet-cli-client`): readable, colour-coded output (`[10:15] #java <bob> hi`),
+  automatic keep-alive pings, `/quit` on end of input.
+- **Concurrency model:** one reader and one writer virtual thread per connection; bounded per-client queues;
+  per-room locks so every member sees the same order; documented lock ordering (no deadlocks).
+- **Limits and safety:** 4 KB line limit, idle timeout, global and per-IP connection limits, token-bucket rate
+  limiting (5 msg/s, burst 10), slow-consumer disconnects, graceful shutdown, server binds to `localhost` by
+  default, control characters stripped on server and client (no terminal escape injection).
+- **Operations:** `/stats` with a 60-second message rate; logs with session and nickname context that never
+  contain message content; daily-rolling log files (`logs/baatcheet-tcp.log`); layered configuration
+  (defaults → `--config` file → `-Dbaatcheet.*` → `--key=value`), unknown settings rejected at startup.
+- **Runnable jars** with stable names: `baatcheet-tcp-server.jar`, `baatcheet-cli-client.jar`.
+- **Quality:** 406 tests (unit, concurrency, socket-level integration, logging, stress smoke), JaCoCo gates
+  (core 99 %, protocol 100 %, tcp-server 89 %, cli-client 88 % line coverage), ArchUnit rules in every module,
+  `StressClient` load generator and [stress report](docs/reports/2026-11-29-phase1-stress.md).
+- **Documentation:** spec-driven docs under `docs/` — requirements, architecture, data model, protocol,
+  security, testing strategy, roadmap, 15 ADRs, task lists, guides.
 
-- T1.14: `StressClient` load generator and `StressSmokeIT`; stress report
-  `docs/reports/2026-11-29-phase1-stress.md` (1,000 clients: p99 41.6 ms at 20 k deliveries/s,
-  0 lost / 0 reordered up to 13.5 M deliveries, live heap ≤ 49 MB).
+### Found and fixed during development
+These never reached a release, but each one has a regression test and is described in the task notes:
+- Lost-join race in empty-room removal (design review, T1.05).
+- Byte order mark from Windows PowerShell pipes turned the first command into chat text (manual testing, T1.11).
+- `-Dbaatcheet.log.dir` stopped the server from starting (manual testing, T1.12).
+- Accept-loop stalls made Windows refuse connection bursts; per-recipient re-encoding of broadcasts
+  (stress test, T1.14).
 
-### Changed
-- CLI entry point is now `dev.baatcheet.cli.Main` (was `CliClient.main`).
-- Performance: a broadcast is encoded once and its bytes are shared by all recipients; the
-  connection writer drains all waiting lines and flushes once.
+### Known limitations
+- Plaintext TCP, no accounts or authentication — for localhost/LAN use (TLS and login come with Phase 2/3).
+- Nothing is persisted; all state is lost on restart.
+- On the 4-core dev laptop, with the load generator on the same machine, latency targets hold up to about
+  20,000 deliveries/s; the 100,000 deliveries/s scenario saturates the CPU (follow-ups P-23, P-24).
 
-### Fixed
-- A UTF-8 byte order mark before the first line (sent by Windows PowerShell pipes) no longer
-  turns the first command into chat text (client and server).
-- Flaky slow-consumer integration test: the flooding client now paces itself.
-- `-Dbaatcheet.log.dir=…` no longer stops the server from starting (`baatcheet.log.*` is
-  reserved for logging).
-- Connection bursts were refused on Windows: the accept loop now only accepts and hands
-  sockets to virtual threads; accept backlog raised to 1,024.
+[Unreleased]: https://github.com/15shivamgit/baatcheet/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/15shivamgit/baatcheet/releases/tag/v0.1.0

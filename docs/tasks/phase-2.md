@@ -9,6 +9,11 @@ over WebSocket/STOMP, direct messages, and a clean plain-JS UI, reusing `baatche
 
 ## Before starting (refinement checklist)
 
+*Phase 1 gate notes (2026-11-29):* latest stable Spring Boot on Maven Central is **4.2.0** (4.1.3 is the newest
+4.1.x) — use 4.2.x unless start.spring.io says otherwise. Carry over from Phase 1: the `ChatService` port design,
+`ErrorCode` set, `TextSanitizer`, `RateLimit`/`TokenBucket`, encode-once-per-broadcast, and the habit of running the
+real app manually and under load early (several Phase 1 bugs only showed up that way).
+
 - [ ] Generate a reference project on [start.spring.io](https://start.spring.io) (Maven, Java 25, latest Spring Boot
       4.x) with: Spring Web MVC, WebSocket, Spring Security, OAuth2 Resource Server, Spring Data JPA, PostgreSQL
       Driver, Flyway, Validation, Actuator, Testcontainers. Copy the **exact starter names and versions** into

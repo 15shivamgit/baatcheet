@@ -7,7 +7,7 @@
   <parent>
     <groupId>dev.baatcheet</groupId>
     <artifactId>baatcheet-parent</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
   </parent>
 
   <artifactId>baatcheet-cli-client</artifactId>
@@ -29,8 +29,10 @@
   </dependencies>
 
   <build>
+    <!-- Stable file name for docs and scripts: target/baatcheet-cli-client.jar -->
+    <finalName>${project.artifactId}</finalName>
     <plugins>
-      <!-- Runnable jar: java -jar baatcheet-cli-client-VERSION.jar (options: see ClientOptions.USAGE) -->
+      <!-- Runnable jar: java -jar target/baatcheet-cli-client.jar (options: see ClientOptions.USAGE) -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-shade-plugin</artifactId>

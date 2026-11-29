@@ -72,7 +72,7 @@ release (e.g. via [start.spring.io](https://start.spring.io)) and record changes
 | Testing | JUnit Jupiter, AssertJ, Mockito, ArchUnit | JUnit 6.1.3, AssertJ 3.27.7, Mockito 5.25.0, ArchUnit 1.5.1 | 1+ | — |
 | Code style | Spotless + google-java-format | Spotless 3.12.0 | 1+ | — |
 | Coverage | JaCoCo | 0.8.16 | 1+ | — |
-| Web framework | Spring Boot (Spring Framework 7) | **4.1.x** | 2+ | ADR-007 |
+| Web framework | Spring Boot (Spring Framework 7) | **4.2.x** (4.2.0 latest stable on 2026-11-29) | 2+ | ADR-007 |
 | Real-time transport | WebSocket + STOMP (Spring simple broker) | — | 2+ | ADR-007 |
 | Auth | Spring Security, JWT (HS256), BCrypt | — | 2+ | ADR-008 |
 | Database | PostgreSQL + Spring Data JPA + Flyway | PostgreSQL 18 | 2+ | ADR-009 |

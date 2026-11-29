@@ -115,7 +115,7 @@ another machine. Those are follow-ups (below), not guesses in this report.
 
 ```powershell
 .\mvnw.cmd install                                   # builds the server jar and the generator (test classes)
-java -Xmx512m -Xlog:gc:file=gc.log -jar baatcheet-tcp-server\target\baatcheet-tcp-server-0.1.0-SNAPSHOT.jar `
+java -Xmx512m -Xlog:gc:file=gc.log -jar baatcheet-tcp-server\target\baatcheet-tcp-server.jar `
      --max-connections-per-ip=5000 --rate.burst=100
 # second terminal
 java -Xmx2g -cp baatcheet-tcp-server\target\test-classes dev.baatcheet.tcp.stress.StressClient `
