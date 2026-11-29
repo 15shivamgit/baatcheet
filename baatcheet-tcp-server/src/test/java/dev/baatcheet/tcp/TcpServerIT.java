@@ -286,14 +286,21 @@ class TcpServerIT {
                 }
               });
 
+      // The queue capacity (8) applies to every client, so the flooder must not become a slow
+      // consumer itself: it waits for the echo of each message before sending the next one.
+      // Only `lazy`, which never reads, falls behind.
       String big = "x".repeat(1900);
       String left = null;
-      for (int i = 0; i < 5000 && left == null; i++) {
+      for (int i = 0; i < 2000 && left == null; i++) {
         flooder.send(big);
-        left = received.stream().filter(l -> l.startsWith("LEFT ")).findFirst().orElse(null);
-      }
-      if (left == null) {
-        left = pollFor(received, "LEFT ");
+        String line;
+        do {
+          line = received.poll(5, TimeUnit.SECONDS);
+          assertThat(line).as("echo of message %d", i).isNotNull();
+          if (line.startsWith("LEFT ")) {
+            left = line;
+          }
+        } while (!line.startsWith("MSG "));
       }
       assertThat(left).isEqualTo("LEFT #general lazy slow-consumer");
 

@@ -22,6 +22,7 @@ Two wire contracts:
 | Timestamps | ISO-8601 UTC with milliseconds: `2026-11-29T10:15:30.123Z` |
 | Case | Commands are case-insensitive (`/JOIN` = `/join`). Server line types are always UPPER-case. |
 | Empty lines | Ignored (no response). |
+| Byte order mark | A UTF-8 BOM (U+FEFF) at the very start of the stream is dropped by the server; the reference client never sends one. |
 | Protocol version | Sent in `WELCOME`. Breaking changes increment it. |
 
 ### 1.2 Client → server

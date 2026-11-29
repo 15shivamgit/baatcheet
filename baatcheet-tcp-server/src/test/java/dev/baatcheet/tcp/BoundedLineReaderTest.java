@@ -113,6 +113,13 @@ class BoundedLineReaderTest {
   }
 
   @Test
+  @DisplayName("a UTF-8 byte order mark at the start of the stream is dropped, later ones are kept")
+  void dropsLeadingByteOrderMark() throws IOException {
+    assertThat(readAll("﻿/join #java\n﻿text\n", 100))
+        .containsExactly(line("/join #java"), line("﻿text"), END);
+  }
+
+  @Test
   void emptyStreamIsImmediateEnd() throws IOException {
     assertThat(readAll("", 100)).containsExactly(END);
   }

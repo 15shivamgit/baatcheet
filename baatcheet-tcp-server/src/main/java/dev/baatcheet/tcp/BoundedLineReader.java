@@ -18,7 +18,8 @@ import java.util.Objects;
  * newline. This reader never holds more than {@code maxBytes} of a line: once the limit is passed
  * it discards bytes up to the next {@code \n} and reports {@link Result.TooLong}, after which
  * normal lines are read again. A trailing {@code \r} is stripped (CRLF clients); invalid UTF-8 is
- * replaced with U+FFFD instead of failing.
+ * replaced with U+FFFD instead of failing; a byte order mark at the very start of the stream is
+ * dropped (some Windows tools send one, and it would hide a leading {@code /}).
  *
  * <p>Not thread-safe: owned by one connection's reader thread.
  */
@@ -42,6 +43,7 @@ final class BoundedLineReader {
   private final byte[] buffer = new byte[8192];
   private int bufferPos;
   private int bufferLen;
+  private boolean firstLine = true;
 
   BoundedLineReader(InputStream in, int maxBytes) {
     this.in = Objects.requireNonNull(in, "in");
@@ -108,7 +110,14 @@ final class BoundedLineReader {
             .onMalformedInput(CodingErrorAction.REPLACE)
             .onUnmappableCharacter(CodingErrorAction.REPLACE);
     try {
-      return decoder.decode(ByteBuffer.wrap(bytes, 0, length)).toString();
+      String text = decoder.decode(ByteBuffer.wrap(bytes, 0, length)).toString();
+      if (firstLine) {
+        firstLine = false;
+        if (text.startsWith("﻿")) {
+          text = text.substring(1); // a UTF-8 byte order mark at the start of the stream
+        }
+      }
+      return text;
     } catch (CharacterCodingException impossible) {
       throw new IllegalStateException("REPLACE decoder cannot fail", impossible);
     }

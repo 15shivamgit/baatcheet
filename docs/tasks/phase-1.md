@@ -29,7 +29,7 @@ rooms, private messages, robust limits, graceful shutdown, and a stress test pro
 | T1.07 | Connection reader: bounded lines, idle timeout, cleanup | M3 | ✅ 2026-11-29 |
 | T1.08 | Connection writer: outbound queue, slow-consumer policy | M3 | ✅ 2026-11-29 |
 | T1.09 | Command handler: wire all commands | M3 | ✅ 2026-11-29 |
-| T1.11 | CLI client | M3 | ☐ |
+| T1.11 | CLI client | M3 | ✅ 2026-11-29 |
 | T1.12 | Logging with MDC + `/stats` | M4 | ☐ |
 | T1.13 | Integration tests + architecture rules | M4 | ☐ |
 | T1.14 | Stress test & measurements | M4 | ☐ |
@@ -341,6 +341,24 @@ These four tasks were built on one branch because none is runnable without the o
 
 **Acceptance**
 - [ ] Manual: 3 terminals chatting; colours readable in Windows Terminal; `--no-color` works.
+      *(Automated: `CliClientTest` runs full sessions against a scripted server; `RendererTest` checks every line
+      type plain and coloured; an end-to-end run of both jars with piped input passed. Still to do by a human:
+      look at the colours in Windows Terminal with 3 interactive clients.)*
+
+**Notes (done 2026-11-29):**
+- Classes: `ClientOptions` (`--host`, `--port`, `--nick`, `--no-color`, `--color`, `--help`), `Renderer`, `CliClient`.
+- Three virtual threads: input, receiver, pinger. The main thread waits for `BYE` or EOF. End of keyboard input
+  sends `/quit`. `PONG` replies to automatic pings are hidden; a manual `/ping` still shows `* pong`.
+- Colours default to on only when `System.console().isTerminal()` (JDK 22+ API); unknown/malformed server lines are
+  shown as `? <raw>`; all network text is stripped of control characters before printing.
+- The client depends only on `baatcheet-protocol` (no core, no logging framework) and builds a runnable shaded jar.
+- **Bug found in manual testing:** Windows PowerShell 5.1 puts a byte order mark (U+FEFF) before piped input, so
+  the first `/join` arrived as plain text. Fixed twice: the client strips a leading BOM from typed lines, and the
+  server's `BoundedLineReader` drops a BOM at the start of the stream. Both have tests.
+- **Flaky test fixed:** `TcpServerIT.slowConsumerIsDisconnected` sometimes disconnected the *flooder* as a slow
+  consumer (queue capacity 8 applies to everyone). The flooder now waits for its own echo before sending again.
+  10/10 repeated runs green afterwards.
+- Result: 33 tests in `baatcheet-cli-client`; module line coverage ≈ 85 % (`main` not unit-tested).
 
 **Java concepts:** `Scanner`/`BufferedReader` on `System.in`, ANSI escape codes, `ScheduledExecutorService`.
 

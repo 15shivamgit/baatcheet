@@ -24,3 +24,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   shutdown), `ClientConnection` (reader/writer virtual threads, bounded queue, slow-consumer
   handling, idle timeout), `BoundedLineReader`, `CommandHandler` for every command, layered
   `ServerConfig`, runnable shaded jar. Unit tests plus 12 socket-level integration tests.
+- T1.11: terminal client (`baatcheet-cli-client`): readable, colourised output with sanitized
+  network text, auto-ping with hidden replies, `/quit` on end of input, runnable shaded jar.
+
+### Fixed
+- A UTF-8 byte order mark before the first line (sent by Windows PowerShell pipes) no longer
+  turns the first command into chat text (client and server).
+- Flaky slow-consumer integration test: the flooding client now paces itself.
