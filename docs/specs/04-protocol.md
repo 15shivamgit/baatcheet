@@ -58,7 +58,7 @@ Missing arguments → `ERR E_BAD_ARGS Usage: /msg <nick> <text>`.
 | `ACTION` | `ACTION <#room> <nick> <ts> <text>` | `/me` action. |
 | `PM` | `PM <from> <to> <ts> <text>` | Private message. |
 | `JOINED` | `JOINED <#room> <nick>` | Someone (possibly you) joined. |
-| `LEFT` | `LEFT <#room> <nick> <reason>` | Someone left. Reasons: `left`, `quit`, `connection-lost`, `idle-timeout`, `slow-consumer`, `shutdown`, or the user's `/quit` text. |
+| `LEFT` | `LEFT <#room> <nick> <reason>` | Someone left. Reasons: `left`, `quit`, `connection-lost`, `idle-timeout`, `slow-consumer`, `shutdown`, or the user's `/quit` text (sanitized, max 200 code points; blank → `quit`). |
 | `NICK` | `NICK <old> <new>` | Nickname change, sent to everyone sharing a room. |
 | `ROOMS` | `ROOMS [#room=count …]` | Room list. |
 | `WHO` | `WHO <#room> [nick …]` | Member list. |

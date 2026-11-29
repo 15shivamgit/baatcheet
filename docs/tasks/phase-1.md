@@ -23,7 +23,7 @@ rooms, private messages, robust limits, graceful shutdown, and a stress test pro
 | T1.02 | Core domain types, error model, sanitizer | M2 | ✅ 2026-11-29 |
 | T1.03 | Protocol: command parser | M2 | ✅ 2026-11-29 |
 | T1.04 | Protocol: server-line codec | M2 | ✅ 2026-11-29 |
-| T1.05 | Core: in-memory `ChatService` | M2 | ☐ |
+| T1.05 | Core: in-memory `ChatService` | M2 | ✅ 2026-11-29 |
 | T1.10 | Core: token-bucket rate limiter | M2 | ☐ |
 | T1.06 | TCP server: accept loop, config, limits, shutdown | M3 | ☐ |
 | T1.07 | Connection reader: bounded lines, idle timeout, cleanup | M3 | ☐ |
@@ -175,9 +175,27 @@ points vs `char`, `Locale.ROOT` for case conversion.
    `slow-consumer` (do not disconnect while holding the room lock).
 
 **Acceptance**
-- [ ] Unit tests with recording fake sinks for every FR listed above.
-- [ ] Concurrency tests from 07-testing §4 (nickname race → exactly one winner; join/leave storm → invariants hold;
+- [x] Unit tests with recording fake sinks for every FR listed above.
+- [x] Concurrency tests from 07-testing §4 (nickname race → exactly one winner; join/leave storm → invariants hold;
       concurrent senders → identical order at all members).
+
+**Notes (done 2026-11-29):**
+- **Spec fix (race):** empty rooms are not removed with `computeIfPresent`; that could lose a concurrent join.
+  Rooms are marked *dead* under their lock and joins retry (03-data-model §3).
+- **Lock order** session → room; never two session locks; slow consumers disconnected after locks are released.
+  An extra test (`slowConsumersDoNotDeadlock`: 40 clients, half of them refusing every event, room messages +
+  PMs in parallel) proves there is no deadlock.
+- One method `setNickname` covers register and rename (`NickResult.REGISTERED / CHANGED / UNCHANGED`).
+  A case-only rename (`alice` → `Alice`) is allowed.
+- **FR-103 moved to T1.09:** `setNickname` does not auto-join `#general`, so the handler can send `OK NICK alice`
+  *before* `JOINED #general alice`, as in the spec example.
+- `/leave` notifies the leaver too; a disconnect does not (its connection is closing).
+- `listRooms` takes the session and requires registration (defence in depth).
+- Calls on a closed session throw `IllegalStateException` (transport stops reading after close, so this is rare).
+- Quit reasons are sanitized and capped at 200 code points; blank becomes `quit`.
+- Result: 38 new tests (158 in core), concurrency tests passed 15/15 repeated runs; core coverage
+  378/380 lines, 104/108 branches (uncovered: defensive "should never happen" paths and the dead-room retry,
+  which only a real race reaches).
 
 **Java concepts:** `ConcurrentHashMap` atomic ops (`putIfAbsent`, `computeIfAbsent`, `computeIfPresent`), locks,
 `CopyOnWriteArrayList`, `volatile`, happens-before, avoiding calls to foreign code while holding a lock.

@@ -46,11 +46,14 @@ flowchart LR
 dev.baatcheet.core
 ├── domain/        Nickname, RoomName, ChatMessage, MessageType, RoomSnapshot … (records / value objects)
 ├── error/         ErrorCode (enum), ChatException
-├── service/       ChatService (interface), DefaultChatService
-├── port/          SessionSink, EventPublisher, MessageStore, Clock wrappers … (interfaces)
+├── service/       ChatService (interface), DefaultChatService (in-memory, Phase 1), Session, Room,
+│                  RoomInfo, RoomMembers
+├── port/          SessionSink (Phase 1); EventPublisher, MessageStore … added in Phase 2 when needed
 ├── event/         ChatEvent (sealed) and its record subtypes
-├── ratelimit/     TokenBucket, RateLimiter
-└── inmemory/      InMemoryRoomRegistry, LocalEventPublisher (Phase 1 adapters)
+└── ratelimit/     TokenBucket, RateLimiter
+
+(Phase 1 keeps the room registry inside `DefaultChatService`; it is extracted behind ports in Phase 2,
+when a JPA-backed implementation appears — no speculative abstractions before then.)
 
 dev.baatcheet.protocol
 ├── command/       Command (sealed) + records: Nick, Join, Leave, Say, Msg, Me, Who, Rooms, Help, Quit, Ping, Stats

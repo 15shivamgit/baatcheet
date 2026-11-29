@@ -30,7 +30,7 @@ These rules are implemented once, in `baatcheet-core` (T1.02), and reused by eve
 |---|---|---|---|
 | FR-101 | A client can connect over TCP (default port `5555`). The server immediately sends `WELCOME baatcheet 1`. | MUST | T1.06 |
 | FR-102 | A client registers a nickname with `/nick <name>`. The nickname must pass validation and be unique; otherwise the server replies `ERR E_NICK_INVALID` / `ERR E_NICK_TAKEN`. | MUST | T1.05, T1.09 |
-| FR-103 | After successful registration the client automatically joins `#general`, which becomes its active room. | SHOULD | T1.09 |
+| FR-103 | After successful registration the client automatically joins `#general`, which becomes its active room. (Done by the command handler after `OK NICK`, not inside `ChatService.setNickname`.) | SHOULD | T1.09 |
 | FR-104 | `/join #room` joins a room, creating it if it does not exist. All members (including the joiner) receive `JOINED #room <nick>`. The room becomes the active room. | MUST | T1.05, T1.09 |
 | FR-105 | `/leave [#room]` leaves the given room (default: active room). Remaining members receive `LEFT #room <nick>`. If the active room was left, the active room becomes the most recently joined remaining room, or none. | MUST | T1.05, T1.09 |
 | FR-106 | Any line not starting with `/` is a chat message to the active room; every member of the room (including the sender) receives `MSG #room <nick> <ts> <text>`. With no active room → `ERR E_NO_ACTIVE_ROOM`. | MUST | T1.05, T1.09 |

@@ -108,13 +108,19 @@ String encode(ChatEvent e) {
 | Structure | Type | Purpose / concurrency notes |
 |---|---|---|
 | Sessions by nickname | `ConcurrentHashMap<String, Session>` (key = `Nickname.key()`) | Registration uses `putIfAbsent` → atomic uniqueness check, no lock needed. |
-| Rooms by name | `ConcurrentHashMap<String, Room>` | `computeIfAbsent` creates rooms atomically. Removal of empty rooms uses `computeIfPresent(name, (k, r) -> r.isEmpty() ? null : r)` so a concurrent join cannot be lost. |
+| Rooms by name | `ConcurrentHashMap<RoomName, Room>` | `computeIfAbsent` creates rooms atomically. A room that becomes empty is marked **dead** under its own lock, then removed with `remove(name, room)`. A join that still holds a dead room gets `false` from `tryAdd` and retries. *(Revised in T1.05: the original `computeIfPresent` idea could lose a join — see note below.)* |
 | Room members | inside `Room`: `LinkedHashSet<Session>` guarded by the room's lock | One lock per room protects membership changes **and** broadcast, which gives per-room total order (NFR-04). |
+| Session lock | `Session.lock` (one per session) | Every `ChatService` operation on a session holds it, so a session's own commands and a slow-consumer disconnect from another thread never interleave. **Lock order: session → room.** Never two session locks at once; slow consumers are disconnected only after all locks are released. |
 | Session's rooms | inside `Session`: `CopyOnWriteArrayList<RoomName>` (join order) | Read often (cleanup, `/leave` default), written rarely. Last element = most recently joined. |
 | Active room | `Session.activeRoom` — `volatile RoomName` | Only that session's reader thread writes it. |
 | Outbound queue | `ArrayBlockingQueue<String>` (capacity 1,000) per session | `offer()` from any thread (non-blocking); `take()` by the writer thread. |
 | Rate limiter | `TokenBucket` per session | Accessed only by that session's reader thread → no synchronization needed. |
 | Stats | `LongAdder` counters + `AtomicLong` session-id sequence | `LongAdder` is faster than `AtomicLong` under contention. |
+
+**Why not `computeIfPresent` for empty-room removal?** Join does `room = computeIfAbsent(...)` and *then*
+`room.add(session)`. If the last member leaves in between, `computeIfPresent` removes the (still empty) room
+and the joiner is added to a room that is no longer registered — a lost join. The dead flag closes that gap:
+"empty → dead" and "add member" both happen under the room lock, so one of them always sees the other.
 
 Invariants (asserted in tests):
 1. A session is in room R's member set ⇔ R is in the session's room list.
