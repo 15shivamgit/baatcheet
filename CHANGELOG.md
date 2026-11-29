@@ -34,8 +34,15 @@ Phase 2 (Spring Boot web chat) — see [docs/tasks/phase-2.md](docs/tasks/phase-
 - T2.10: message history — `GET /api/v1/rooms/{slug}/messages` with `before` / `after` keyset cursors
   and `limit` 1–100; sender names joined in one query (constant SQL count per page); exact-boundary
   safe `nextCursor`; members only; 10 tests.
+- T2.11: web UI at `http://localhost:8080/` — sign in / register, rooms (create, discover, join, leave,
+  members), DMs, real-time chat with pending/failed states and retry, infinite scroll, reconnect with
+  backoff and gap fill, light/dark, usable at 360 px, keyboard and screen-reader friendly. Strict CSP and
+  security headers; `@stomp/stompjs` 7.5.0 vendored with a checked hash. Browser smoke test
+  `scripts/ui-smoke.mjs`.
 
 ### Fixed
+- A member removed from a room (or leaving it) kept receiving its real-time events until reconnecting;
+  the server now ends those subscriptions.
 - Two simultaneous joins of the same room could fail with HTTP 500 (unique violation aborted the
   PostgreSQL transaction); memberships are now inserted with `ON CONFLICT DO NOTHING`.
 - Messages to a user's `/user/...` queues now reach every open session, not just the first one

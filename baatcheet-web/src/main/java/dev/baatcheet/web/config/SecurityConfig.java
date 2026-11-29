@@ -21,6 +21,7 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 
 /**
  * HTTP security (docs/specs/06-security.md §3, ADR-008).
@@ -28,7 +29,11 @@ import org.springframework.security.web.SecurityFilterChain;
  * <ul>
  *   <li>Stateless: no HTTP session; every request carries {@code Authorization: Bearer <jwt>}.
  *   <li>CSRF protection is off: it defends cookie-based sessions, and this API uses no cookies.
- *   <li>Public: register, login, health probes. Everything else needs a valid token.
+ *   <li>Public: register, login, health probes and the static web UI (T2.11). Everything else needs
+ *       a valid token.
+ *   <li>Browser headers (06-security §3.5): a strict Content-Security-Policy (scripts, styles and
+ *       connections only from this origin; no inline code), {@code nosniff}, no referrer, no
+ *       framing.
  *   <li>Tokens: HS256, signed and verified with the same secret; issuer and expiry (60 s clock
  *       skew) are checked on every request.
  * </ul>
@@ -37,6 +42,20 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableConfigurationProperties({JwtProperties.class, PasswordHashingProperties.class})
 public class SecurityConfig {
 
+  /**
+   * 06-security §3.5. {@code 'self'} in {@code connect-src} also covers same-origin {@code ws:} and
+   * {@code wss:} (CSP Level 3). The UI has no inline scripts or styles.
+   */
+  static final String CONTENT_SECURITY_POLICY =
+      "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; "
+          + "script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; "
+          + "object-src 'none'";
+
+  /** The web UI: plain files from {@code static/} (ADR-012). The API behind it needs a token. */
+  private static final String[] STATIC_UI = {
+    "/", "/index.html", "/app.html", "/favicon.svg", "/css/**", "/js/**", "/vendor/**"
+  };
+
   @Bean
   SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
     ProblemAuthenticationEntryPoint unauthorized = new ProblemAuthenticationEntryPoint();
@@ -44,6 +63,8 @@ public class SecurityConfig {
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth ->
             auth.requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login")
+                .permitAll()
+                .requestMatchers(HttpMethod.GET, STATIC_UI)
                 .permitAll()
                 .requestMatchers("/actuator/health", "/actuator/health/**")
                 .permitAll()
@@ -57,7 +78,12 @@ public class SecurityConfig {
                 .authenticated())
         .oauth2ResourceServer(
             jwt -> jwt.jwt(Customizer.withDefaults()).authenticationEntryPoint(unauthorized))
-        .exceptionHandling(e -> e.authenticationEntryPoint(unauthorized));
+        .exceptionHandling(e -> e.authenticationEntryPoint(unauthorized))
+        .headers(headers ->
+            headers
+                .contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY))
+                .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.NO_REFERRER))
+                .frameOptions(frame -> frame.deny()));
     return http.build();
   }
 

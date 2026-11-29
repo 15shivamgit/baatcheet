@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Baatcheet</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body class="app">
+  <a class="skip-link" href="#composer-input">Skip to the message box</a>
+  <div id="connection-banner" class="banner" role="status" hidden></div>
+
+  <div class="layout">
+    <nav id="sidebar" class="sidebar" aria-label="Conversations">
+      <div class="sidebar-header">
+        <span class="brand"><img src="favicon.svg" alt="" width="24" height="24"> Baatcheet</span>
+        <span class="whoami">Signed in as <strong id="me"></strong></span>
+        <button id="logout" type="button" class="link small">Sign out</button>
+      </div>
+
+      <section aria-labelledby="rooms-heading">
+        <div class="section-head">
+          <h2 id="rooms-heading">Rooms</h2>
+          <button id="new-room-toggle" type="button" class="icon" aria-expanded="false" aria-controls="new-room-form"
+                  aria-label="Create a room" title="Create a room">+</button>
+        </div>
+        <form id="new-room-form" class="stack-form" hidden>
+          <label for="room-slug">Room id</label>
+          <input id="room-slug" name="room-slug" required minlength="2" maxlength="30" pattern="[a-zA-Z0-9][a-zA-Z0-9\-]{1,29}"
+                 placeholder="java" autocapitalize="none" spellcheck="false">
+          <label for="room-name">Name</label>
+          <input id="room-name" name="room-name" required maxlength="60" placeholder="Java">
+          <label for="room-type">Visibility</label>
+          <select id="room-type" name="room-type">
+            <option value="PUBLIC">Public — anyone can join</option>
+            <option value="PRIVATE">Private — members added by you</option>
+          </select>
+          <button type="submit" class="primary small">Create room</button>
+        </form>
+        <ul id="room-list" class="conv-list"></ul>
+      </section>
+
+      <section aria-labelledby="dm-heading">
+        <div class="section-head"><h2 id="dm-heading">Direct messages</h2></div>
+        <form id="new-dm-form" class="inline-form">
+          <label for="dm-username" class="sr-only">Username to message</label>
+          <input id="dm-username" name="dm-username" required maxlength="20" placeholder="Username…" autocapitalize="none" spellcheck="false">
+          <button type="submit" class="secondary small">Message</button>
+        </form>
+        <ul id="dm-list" class="conv-list"></ul>
+      </section>
+
+      <section aria-labelledby="discover-heading">
+        <div class="section-head">
+          <h2 id="discover-heading">Discover</h2>
+          <button id="discover-refresh" type="button" class="icon" aria-label="Refresh public rooms" title="Refresh">↻</button>
+        </div>
+        <ul id="discover-list" class="conv-list"></ul>
+      </section>
+    </nav>
+
+    <main class="chat">
+      <header class="chat-header">
+        <button id="menu-toggle" type="button" class="icon menu-toggle" aria-controls="sidebar" aria-expanded="false"
+                aria-label="Show conversations">☰</button>
+        <div class="chat-title">
+          <h1 id="chat-title">Select a conversation</h1>
+          <p id="chat-subtitle" class="muted small"></p>
+        </div>
+        <button id="members-toggle" type="button" class="secondary small" aria-expanded="false" aria-controls="members-panel" hidden>Members</button>
+        <button id="leave-room" type="button" class="secondary small" hidden>Leave</button>
+      </header>
+
+      <aside id="members-panel" class="members-panel" aria-label="Members" hidden>
+        <ul id="member-list" class="member-list"></ul>
+        <form id="add-member-form" class="inline-form" hidden>
+          <label for="member-username" class="sr-only">Username to add</label>
+          <input id="member-username" name="member-username" required maxlength="20" placeholder="Add a member…" autocapitalize="none" spellcheck="false">
+          <button type="submit" class="secondary small">Add</button>
+        </form>
+      </aside>
+
+      <div id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions" aria-label="Messages" tabindex="0">
+        <p id="empty-state" class="empty-state">Pick a room or a direct message on the left, or create a new room.</p>
+        <p id="history-status" class="history-status muted small"></p>
+        <ol id="message-list" class="message-list"></ol>
+      </div>
+
+      <form id="composer" class="composer" hidden>
+        <label for="composer-input" class="sr-only">Message</label>
+        <textarea id="composer-input" rows="1" maxlength="8000"
+                  placeholder="Message… (Enter to send, Shift+Enter for a new line, /me for actions)"></textarea>
+        <button type="submit" class="primary">Send</button>
+      </form>
+      <div id="toast" class="toast" role="alert" hidden></div>
+    </main>
+  </div>
+
+  <script src="vendor/stomp.umd.min.js"></script>
+  <script type="module" src="js/ui.js"></script>
+</body>
+</html>

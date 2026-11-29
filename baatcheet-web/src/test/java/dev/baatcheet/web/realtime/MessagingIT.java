@@ -361,6 +361,63 @@ class MessagingIT {
     assertThat(next(alice.events, QUIET)).isNull();
   }
 
+  /** The next event of the given type, skipping others; fails after the default wait. */
+  private static String nextOfType(BlockingQueue<String> queue, String type) throws Exception {
+    long deadline = System.nanoTime() + StompTestClient.WAIT.toNanos();
+    while (System.nanoTime() < deadline) {
+      String frame = next(queue, Duration.ofNanos(deadline - System.nanoTime()));
+      if (frame != null && type.equals(at(frame, "$.type"))) {
+        return frame;
+      }
+    }
+    throw new AssertionError("no " + type + " event");
+  }
+
+  @Test
+  @DisplayName(
+      "06-security §3.4: a member who is removed or leaves stops receiving the room's events")
+  void formerMembersStopReceiving() throws Exception {
+    Chatter alice = new Chatter("alice");
+    Chatter bob = new Chatter("bob");
+    Chatter carol = new Chatter("carol");
+    String slug = createRoom(alice, "PRIVATE");
+    for (Chatter member : List.of(bob, carol)) {
+      mvc.perform(
+              put("/api/v1/rooms/" + slug + "/members/" + member.name)
+                  .header("Authorization", "Bearer " + alice.token))
+          .andExpect(status().isNoContent());
+    }
+    alice.watching(slug);
+    bob.watching(slug);
+    carol.watching(slug);
+
+    // Removed by the owner: bob still learns why, then hears nothing more.
+    mvc.perform(
+            delete("/api/v1/rooms/" + slug + "/members/" + bob.name)
+                .header("Authorization", "Bearer " + alice.token))
+        .andExpect(status().isNoContent());
+    String removed = nextOfType(bob.events, "member.left");
+    assertThat(at(removed, "$.data.username").toString()).isEqualTo(bob.name);
+    assertThat(at(removed, "$.data.reason").toString()).isEqualTo("removed");
+
+    alice.sendText(slug, "secret plan");
+    next(alice.acks);
+    assertThat(at(nextOfType(carol.events, "message.created"), "$.data.content").toString())
+        .isEqualTo("secret plan");
+    assertThat(next(bob.events, QUIET)).as("removed member receives nothing").isNull();
+
+    // Leaving voluntarily works the same way.
+    mvc.perform(
+            delete("/api/v1/rooms/" + slug + "/members/me")
+                .header("Authorization", "Bearer " + carol.token))
+        .andExpect(status().isNoContent());
+    assertThat(at(nextOfType(carol.events, "member.left"), "$.data.reason").toString())
+        .isEqualTo("left");
+    alice.sendText(slug, "carol is gone");
+    next(alice.acks);
+    assertThat(next(carol.events, QUIET)).as("former member receives nothing").isNull();
+  }
+
   @Test
   @DisplayName("02-architecture §5.2: nothing is broadcast when the transaction rolls back")
   void rollbackPublishesNothing() throws Exception {

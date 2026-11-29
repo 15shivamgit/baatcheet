@@ -24,10 +24,13 @@ public class RealtimeDispatcher {
 
   private final EventPublisher publisher;
   private final InstanceId instance;
+  private final SubscriptionRevoker revoker;
 
-  public RealtimeDispatcher(EventPublisher publisher, InstanceId instance) {
+  public RealtimeDispatcher(
+      EventPublisher publisher, InstanceId instance, SubscriptionRevoker revoker) {
     this.publisher = publisher;
     this.instance = instance;
+    this.revoker = revoker;
   }
 
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -66,5 +69,9 @@ public class RealtimeDispatcher {
                       c.change() == MembershipChanged.Change.LEFT ? "left" : "removed"));
         };
     publisher.toRoom(c.slug(), event);
+    if (c.change() != MembershipChanged.Change.JOINED) {
+      // After member.left went out: the former member stops receiving this room's events.
+      revoker.revoke(c.username(), c.slug());
+    }
   }
 }

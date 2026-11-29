@@ -45,7 +45,7 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 | T2.08 | Messaging: persist-then-publish, acks, system events | M6 | ✅ 2026-11-29 |
 | T2.09 | Direct messages | M6 | ✅ 2026-11-29 |
 | T2.10 | Message history API (keyset pagination) | M6 | ✅ 2026-11-29 |
-| T2.11 | Web UI | M6 | ☐ |
+| T2.11 | Web UI | M6 | ✅ 2026-11-29 |
 | T2.12 | Error handling (Problem Details + STOMP errors) | M7 | ☐ |
 | T2.13 | Rate limiting | M7 | ☐ |
 | T2.14 | Full test suite (STOMP IT, security, ArchUnit) | M7 | ☐ |
@@ -266,6 +266,39 @@ real-time endpoint.
 - Layout: sidebar (joined rooms, DMs, "discover rooms"), main chat pane, composer; pending → acked message states;
   infinite scroll up; reconnect banner with backoff; `textContent` only; `aria-live` on the message list.
 - **Accept:** manual checklist in 07-testing §8 (v0.2.0 items) + NFR-10 checks.
+  ✅ *(Automated with `scripts/ui-smoke.mjs` in headless Edge: 13/13 steps; `WebUiIT` 3, `StaticUiTest` 3,
+  `MessagingIT.formerMembersStopReceiving`.)*
+
+**Notes (2026-11-29):**
+- Files as planned plus `js/login.js` (CSP forbids inline scripts) and `favicon.svg`. Vanilla ES modules, no build
+  step. `@stomp/stompjs` 7.5.0 vendored after checking the npm `dist.integrity`; its SHA-256 is in
+  `vendor/README.md` and `StaticUiTest` compares it on every build.
+- **UI:** sidebar (rooms with private tag and unread badges, DMs, start a DM, create a room, discover + join),
+  conversation (pending → acked → failed with Retry/Discard, `/me`, member notices, members panel with owner
+  add/remove, leave), infinite scroll up, reconnect banner with countdown, sign-out on 401 / `E_UNAUTHORIZED`.
+  Light and dark via `prefers-color-scheme`; below 721 px the sidebar is a drawer (hidden drawer is not
+  reachable with Tab). `role=log` + `aria-live=polite` on the messages, `aria-busy` while history loads, labels on
+  every control, skip link, visible focus.
+- **Reconnect:** stompjs keeps a client "active" after the socket closes and ignores a later `activate()`, so the
+  backoff (≈1, 2, 4 … 30 s, ±20 % jitter) runs in its async `beforeConnect` hook. After a reconnect: refresh the
+  conversation list, re-subscribe, gap fill each loaded conversation with `after=` (up to 10 × 100, else reload).
+- **Security gap found and fixed (server):** `SubscriptionGuard` checks membership only at SUBSCRIBE time, so a
+  user removed from a private room kept receiving it until reconnecting. `SubscriptionRevoker` now removes the
+  user's room subscriptions from the broker after `member.left` is delivered (server-side `UNSUBSCRIBE`);
+  `MessagingIT.formerMembersStopReceiving` covers removal and leaving.
+- **Headers:** CSP as in 06-security §3.5 plus `base-uri 'none'`, `form-action 'self'`, `object-src 'none'`;
+  `Referrer-Policy: no-referrer`; `X-Frame-Options: DENY`. Same-origin `ws:` passes `connect-src 'self'` (no
+  violation in the browser run).
+- **Layout bug found by the smoke test's screenshots:** the reconnect banner pushed the composer below the screen
+  (`.layout` was `100dvh` tall under the banner). The page is now a flex column; the smoke test asserts the
+  composer stays visible while the banner shows.
+- `crypto.randomUUID` needs a secure context; plain `http://<LAN IP>` falls back to `getRandomValues`.
+- Running locally: `java -jar` does not include the optional Docker Compose support, so use
+  `mvnw -pl baatcheet-web spring-boot:run -Dspring-boot.run.profiles=dev` after `mvnw install -DskipTests`
+  (verified), or pass `SPRING_DATASOURCE_*` to the jar.
+- Not covered in the browser run: gap fill after a one-sided disconnect (both clients went offline together);
+  the logic is small and reuses the tested history API. Being added to a private room is not pushed (Phase 3
+  notifications); the UI refreshes its lists when the tab becomes visible.
 
 ## T2.12 — Error handling
 **Refs:** [05-api §1](../specs/05-api.md#1-conventions), [04-protocol §3.3](../specs/04-protocol.md#33-payloads-json)

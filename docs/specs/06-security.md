@@ -83,7 +83,7 @@ a phase is not done until its checklist is green (NFR-05).
       `CONNECT` frame and **not** in a query string (query strings end up in access logs).
 - [x] Origin check on the handshake: `setAllowedOrigins(<configured list>)` from `baatcheet.cors.allowed-origins`; wildcards refused at startup.
 - [ ] Expired token: existing connections keep working until disconnect (documented limitation); reconnect requires
-      a valid token.
+      a valid token. *(The UI signs out on a 401 or an `ERROR E_UNAUTHORIZED` frame, T2.11.)*
 
 ### 3.4 Authorization
 
@@ -93,17 +93,27 @@ a phase is not done until its checklist is green (NFR-05).
 - [x] Every service method re-checks membership/ownership (do not trust that the interceptor ran — defence in depth). *(REST: `RoomService`, T2.04.)*
 - [x] Private and DM rooms are invisible to non-members: every endpoint returns 404, never 403. *(T2.04.)*
 - [x] History endpoint checks membership for every page request. *(T2.10, `MessageHistoryIT`)*
+- [x] Membership ends → subscriptions end: on leave/removal the server removes the user's subscriptions to that
+      room from the broker (`SubscriptionRevoker`), right after delivering `member.left`. Without it a removed
+      member kept receiving a private room until reconnecting (found while building the UI, T2.11). Phase 3: every
+      instance must revoke for its own sessions.
 
 ### 3.5 Browser security
 
-- [ ] Render user content with `textContent` / `createTextNode` only — never `innerHTML` with user data.
-- [ ] Response headers (Spring Security + Nginx): `Content-Security-Policy: default-src 'self'; connect-src 'self';
-      img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'`,
-      `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`.
-- [ ] Third-party JS (`@stomp/stompjs`) is **vendored** into `static/vendor/` with a pinned version, not loaded
-      from a CDN (keeps CSP `'self'`-only, no supply-chain surprise at runtime).
+- [x] Render user content with `textContent` / `createTextNode` only — never `innerHTML` with user data.
+      *(T2.11; `StaticUiTest` fails the build on `innerHTML`, `insertAdjacentHTML`, `eval` …; the browser smoke
+      test sends `<img onerror=…>` and checks it stays text.)*
+- [x] Response headers (Spring Security; Nginx in Phase 3): `Content-Security-Policy: default-src 'self';
+      connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none';
+      base-uri 'none'; form-action 'self'; object-src 'none'`, `X-Content-Type-Options: nosniff`,
+      `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`. *(T2.11, `WebUiIT`; pages have no inline
+      scripts, styles or handlers — `StaticUiTest`; no CSP violations in the browser smoke test.)*
+- [x] Third-party JS (`@stomp/stompjs` 7.5.0) is **vendored** into `static/vendor/` with a pinned version, not
+      loaded from a CDN (keeps CSP `'self'`-only, no supply-chain surprise at runtime). npm integrity checked on
+      download; `StaticUiTest` checks the file against the SHA-256 in `vendor/README.md`.
 - [x] CSRF protection disabled because auth is a bearer header (not cookies) — documented in `SecurityConfig`.
-- [ ] CORS: allow only configured origins.
+- [x] CORS: allow only configured origins. *(WebSocket handshake: `baatcheet.cors.allowed-origins`. REST sends no
+      CORS headers at all, so browsers allow it from the same origin only.)*
 
 ### 3.6 Data protection
 

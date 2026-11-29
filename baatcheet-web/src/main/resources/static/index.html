@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Baatcheet — sign in</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/login.js"></script>
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <h1 class="brand"><img src="favicon.svg" alt="" width="32" height="32"> Baatcheet</h1>
+    <p class="muted">Real-time chat rooms and direct messages</p>
+
+    <div class="tabs" role="tablist" aria-label="Account">
+      <button type="button" role="tab" id="tab-login" aria-selected="true" aria-controls="login-form">Sign in</button>
+      <button type="button" role="tab" id="tab-register" aria-selected="false" aria-controls="register-form" tabindex="-1">Create account</button>
+    </div>
+
+    <p id="auth-message" class="notice" role="alert" hidden></p>
+
+    <form id="login-form" role="tabpanel" aria-labelledby="tab-login">
+      <label for="login-username">Username</label>
+      <input id="login-username" name="username" autocomplete="username" required maxlength="20" autocapitalize="none" spellcheck="false">
+      <label for="login-password">Password</label>
+      <input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="128">
+      <button type="submit" class="primary">Sign in</button>
+    </form>
+
+    <form id="register-form" role="tabpanel" aria-labelledby="tab-register" hidden>
+      <label for="register-username">Username</label>
+      <input id="register-username" name="username" autocomplete="username" required minlength="3" maxlength="20"
+             pattern="[A-Za-z][A-Za-z0-9_]{2,19}" aria-describedby="username-hint" autocapitalize="none" spellcheck="false">
+      <small id="username-hint" class="muted">3–20 characters: a letter first, then letters, digits or _</small>
+      <label for="register-display">Display name <span class="muted">(optional)</span></label>
+      <input id="register-display" name="displayName" maxlength="40" autocomplete="nickname">
+      <label for="register-password">Password</label>
+      <input id="register-password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128"
+             aria-describedby="password-hint">
+      <small id="password-hint" class="muted">At least 8 characters</small>
+      <button type="submit" class="primary">Create account</button>
+    </form>
+  </main>
+</body>
+</html>

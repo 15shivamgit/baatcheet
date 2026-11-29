@@ -11,7 +11,7 @@
 | Phase | What | Status |
 |---|---|---|
 | **1** | Pure-Java TCP chat server + terminal client (virtual threads, rooms, private messages) | ✅ **v0.1.0** |
-| 2 | Web chat: Spring Boot, WebSocket/STOMP, JWT auth, PostgreSQL history | planned |
+| **2** | Web chat: Spring Boot, WebSocket/STOMP, JWT auth, PostgreSQL history, browser UI | 🚧 on `main`, release v0.2.0 next |
 | 3 | Presence, typing, Redis fan-out across instances, Docker Compose, Gatling load tests | planned |
 
 The project is **spec-driven**: requirements, architecture, protocol, decisions (ADRs) and task lists live in
@@ -34,6 +34,19 @@ java -jar baatcheet-cli-client\target\baatcheet-cli-client.jar --nick=bob       
 
 On Windows, run `chcp 65001` first for Hindi and emoji. The server listens on `localhost` only; add
 `--host=0.0.0.0` to allow your LAN (Phase 1 has no TLS or login).
+
+### Web chat (Phase 2, on `main`)
+
+Needs JDK 25 and Docker (PostgreSQL 18 is started from [`compose.yaml`](compose.yaml) automatically):
+
+```powershell
+.\mvnw.cmd install -DskipTests
+.\mvnw.cmd -pl baatcheet-web spring-boot:run "-Dspring-boot.run.profiles=dev"
+```
+
+Open <http://localhost:8080>, create an account, and open a second browser (or a private window) for a second
+user. Rooms, direct messages, history and reconnecting all work in the browser; the API is described in
+[05-api](docs/specs/05-api.md).
 
 ### Example session in the CLI client
 
@@ -72,7 +85,7 @@ hey bob, records are great
 
 | | |
 |---|---|
-| Tests | **500** — unit, concurrency (nickname races, ordering, deadlock), socket-level integration, logging, stress smoke; Phase 2: PostgreSQL integration (Testcontainers), REST security, end-to-end STOMP messaging and DMs, history pagination |
+| Tests | **507** — unit, concurrency (nickname races, ordering, deadlock), socket-level integration, logging, stress smoke; Phase 2: PostgreSQL integration (Testcontainers), REST security, end-to-end STOMP messaging and DMs, history pagination, web UI security headers; plus a headless-browser smoke test (`scripts/ui-smoke.mjs`) |
 | Line coverage | core 99 % · protocol 100 % · tcp-server 89 % · cli-client 88 % (JaCoCo gates in the build) |
 | Architecture | ArchUnit rules in every module: module boundaries, layering, no cycles, SLF4J-only logging |
 | Load | 1,000 clients in 100-member rooms: **p99 41.6 ms** at 20,000 deliveries/s; 0 lost / 0 reordered in 13.5 M deliveries; live heap ≤ 49 MB — [stress report](docs/reports/2026-11-29-phase1-stress.md) |

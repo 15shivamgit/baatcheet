@@ -149,6 +149,19 @@ be regenerated with a search for `FR-1` in `src/test`.
 ## 10. Manual test checklist (before each release)
 
 - [ ] Two CLI clients + one `ncat` client chat in 2 rooms; PMs work; `/quit` cleanup visible. *(v0.1.0)*
-- [ ] Two browsers (one private window) register, chat, DM, reload page → history intact. *(v0.2.0)*
-- [ ] Kill the server while browsers are open → UI shows "reconnecting…" and recovers. *(v0.2.0)*
+- [x] Two browsers (one private window) register, chat, DM, reload page → history intact. *(v0.2.0)*
+- [x] Kill the server while browsers are open → UI shows "reconnecting…" and recovers. *(v0.2.0)*
+
+The two v0.2.0 items are automated by [`scripts/ui-smoke.mjs`](../../scripts/ui-smoke.mjs) (Node 22+, a local
+Chrome or Edge, PostgreSQL): two users in two tabs of a headless browser, driven through the DevTools protocol;
+it also checks infinite scroll, a message sent while offline (failed → Retry), the 360 px layout, and that there
+are no console errors or CSP violations. Last run: 2026-11-29, Edge on Windows, 13/13 steps.
+
+```powershell
+.\mvnw.cmd package -DskipTests        # the script starts baatcheet-web/target/baatcheet-web.jar itself
+docker compose up -d --wait postgres
+$env:DB_URL = "jdbc:postgresql://127.0.0.1:$((docker compose port postgres 5432).Split(':')[-1])/baatcheet"
+$env:BROWSER = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+node scripts/ui-smoke.mjs
+```
 - [ ] Two browsers on different instances (check `origin` in envelope) chat in real time; typing + presence work. *(v1.0.0)*

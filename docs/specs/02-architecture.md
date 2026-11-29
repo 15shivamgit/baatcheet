@@ -80,9 +80,18 @@ dev.baatcheet.web                         (Phase 2+)
 ├── dm/          DmController, DmService (DMs as DIRECT rooms, ADR-010)
 ├── presence/    PresenceService, PresenceEventListener
 ├── realtime/    ChatStompController, EventPublisher (port) + StompEventPublisher / RedisEventPublisher,
-│                RealtimeDispatcher, RedisEventSubscriber, StompAuthInterceptor, SubscriptionGuard
+│                RealtimeDispatcher, RedisEventSubscriber, StompAuthInterceptor, SubscriptionGuard,
+│                SubscriptionRevoker, SessionMessaging
 ├── persistence/ entities + Spring Data repositories
 └── common/      ProblemDetails handler, ClientMsgId, pagination
+
+src/main/resources/static/   (web UI, ADR-012: no build step)
+├── index.html, app.html, favicon.svg, css/app.css
+├── js/api.js        REST client (Problem Details → ApiError), token in sessionStorage
+├── js/realtime.js   STOMP client: CONNECT with token, subscriptions, reconnect backoff + jitter
+├── js/ui.js         app state and rendering (textContent only), pending/acked/failed, history, gap fill
+├── js/login.js      sign-in / registration
+└── vendor/          @stomp/stompjs 7.5.0 (pinned, hash in vendor/README.md)
 ```
 
 Packages are organised **by feature** inside `web`, and **by concept** inside `core`. Dependencies between
