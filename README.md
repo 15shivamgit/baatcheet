@@ -72,7 +72,7 @@ hey bob, records are great
 
 | | |
 |---|---|
-| Tests | **406** — unit, concurrency (nickname races, ordering, deadlock), socket-level integration, logging, stress smoke |
+| Tests | **404** — unit, concurrency (nickname races, ordering, deadlock), socket-level integration, logging, stress smoke |
 | Line coverage | core 99 % · protocol 100 % · tcp-server 89 % · cli-client 88 % (JaCoCo gates in the build) |
 | Architecture | ArchUnit rules in every module: module boundaries, layering, no cycles, SLF4J-only logging |
 | Load | 1,000 clients in 100-member rooms: **p99 41.6 ms** at 20,000 deliveries/s; 0 lost / 0 reordered in 13.5 M deliveries; live heap ≤ 49 MB — [stress report](docs/reports/2026-11-29-phase1-stress.md) |

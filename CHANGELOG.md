@@ -31,7 +31,7 @@ First release: **Phase 1 — pure-Java TCP chat server and terminal client.**
   contain message content; daily-rolling log files (`logs/baatcheet-tcp.log`); layered configuration
   (defaults → `--config` file → `-Dbaatcheet.*` → `--key=value`), unknown settings rejected at startup.
 - **Runnable jars** with stable names: `baatcheet-tcp-server.jar`, `baatcheet-cli-client.jar`.
-- **Quality:** 406 tests (unit, concurrency, socket-level integration, logging, stress smoke), JaCoCo gates
+- **Quality:** 404 tests (unit, concurrency, socket-level integration, logging, stress smoke), JaCoCo gates
   (core 99 %, protocol 100 %, tcp-server 89 %, cli-client 88 % line coverage), ArchUnit rules in every module,
   `StressClient` load generator and [stress report](docs/reports/2026-11-29-phase1-stress.md).
 - **Documentation:** spec-driven docs under `docs/` — requirements, architecture, data model, protocol,
