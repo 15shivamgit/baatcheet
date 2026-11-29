@@ -57,6 +57,7 @@
     <maven-site-plugin.version>3.22.0</maven-site-plugin.version>
     <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
     <maven-wrapper-plugin.version>3.3.4</maven-wrapper-plugin.version>
+    <maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
     <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
     <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
   </properties>
@@ -122,6 +123,39 @@
     </dependencies>
   </dependencyManagement>
 
+  <!--
+    flyway-parent (pulled in by flyway-database-postgresql) declares extra repositories. Two of them are
+    private (GitHub Packages, Azure Artifacts) and answer 401 on every build ("Could not transfer metadata
+    /.meta/prefixes.txt"). A repository declared here with the same id wins over the one from a dependency
+    POM, so these definitions switch them off. Everything we need is on Maven Central.
+  -->
+  <repositories>
+    <repository>
+      <id>flyway-community-db-support</id>
+      <url>https://repo.maven.apache.org/maven2</url>
+      <releases><enabled>false</enabled></releases>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+    <repository>
+      <id>MavenFeed</id>
+      <url>https://repo.maven.apache.org/maven2</url>
+      <releases><enabled>false</enabled></releases>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+    <repository>
+      <id>redshift</id>
+      <url>https://repo.maven.apache.org/maven2</url>
+      <releases><enabled>false</enabled></releases>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+    <repository>
+      <id>repo.gradle.org</id>
+      <url>https://repo.maven.apache.org/maven2</url>
+      <releases><enabled>false</enabled></releases>
+      <snapshots><enabled>false</enabled></snapshots>
+    </repository>
+  </repositories>
+
   <!-- Test dependencies every module uses -->
   <dependencies>
     <dependency>
@@ -176,6 +210,11 @@
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-jar-plugin</artifactId>
           <version>${maven-jar-plugin.version}</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-dependency-plugin</artifactId>
+          <version>${maven-dependency-plugin.version}</version>
         </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>

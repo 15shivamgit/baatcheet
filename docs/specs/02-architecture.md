@@ -83,7 +83,8 @@ dev.baatcheet.web                         (Phase 2+)
 │                RealtimeDispatcher, RedisEventSubscriber, StompAuthInterceptor, SubscriptionGuard,
 │                SubscriptionRevoker, SessionMessaging
 ├── persistence/ entities + Spring Data repositories
-└── common/      ProblemDetails handler, ClientMsgId, pagination
+├── ratelimit/   RateLimits, KeyedRateLimiter (core TokenBucket per key), RateLimitProperties
+└── common/      ApiExceptionHandler, ErrorStatus, CurrentUser, RateLimitedException, Timestamps
 
 src/main/resources/static/   (web UI, ADR-012: no build step)
 ├── index.html, app.html, favicon.svg, css/app.css
@@ -95,7 +96,9 @@ src/main/resources/static/   (web UI, ADR-012: no build step)
 ```
 
 Packages are organised **by feature** inside `web`, and **by concept** inside `core`. Dependencies between
-`web` packages point one way: `realtime → message → dm → room → persistence`. Services never call STOMP code; they
+`web` packages point one way: `realtime → message → dm → room → persistence`, all of them may use `common` and
+`ratelimit`, and `config` wires everything (nothing depends on it). `WebArchitectureTest` enforces this: no package
+cycles, persistence at the bottom, services never touch STOMP, SQL only in `persistence`. Services never call STOMP code; they
 publish domain events that `realtime` turns into wire events (T2.08).
 
 ---

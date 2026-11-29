@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Spring Boot's console logging plus masking of secrets (06-security §3.6, T2.14).
+
+  Our own code never logs tokens, passwords or message content. Libraries can still echo client input:
+  e.g. Spring logs an undecodable STOMP frame with its payload, which may carry "Authorization: Bearer …".
+  Every message and stack trace therefore passes through %replace, which masks
+    - "Bearer <token>"            -> "Bearer ****"
+    - anything shaped like a JWT  -> "****"
+    - "password":"…" in JSON      -> "password":"****"
+  Tested by LogMaskingIT.
+-->
+<configuration>
+  <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+  <property name="MASKED_MESSAGE"
+            value="%replace(%replace(%replace(%m){'(?i)(bearer\s+)[a-z0-9._~+/=-]+', '$1****'}){'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*', '****'}){'(?i)(&quot;password&quot;\s*:\s*&quot;)[^&quot;]*', '$1****'}"/>
+  <property name="MASKED_EXCEPTION"
+            value="%replace(%replace(${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}){'(?i)(bearer\s+)[a-z0-9._~+/=-]+', '$1****'}){'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*', '****'}"/>
+
+  <property name="CONSOLE_LOG_PATTERN"
+            value="%clr(%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX}){faint} %clr(${LOG_LEVEL_PATTERN:-%5p}) %clr(${PID:- }){magenta} %clr(---){faint} %clr([%15.15t]){faint} %clr(%-40.40logger{39}){cyan} %clr(:){faint} ${MASKED_MESSAGE}%n${MASKED_EXCEPTION}"/>
+
+  <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+  <root level="INFO">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+</configuration>

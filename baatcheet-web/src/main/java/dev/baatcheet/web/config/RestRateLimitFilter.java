@@ -1,6 +1,8 @@
-package dev.baatcheet.web.ratelimit;
+package dev.baatcheet.web.config;
 
-import dev.baatcheet.web.auth.CurrentUser;
+import dev.baatcheet.web.common.CurrentUser;
+import dev.baatcheet.web.common.RateLimitedException;
+import dev.baatcheet.web.ratelimit.RateLimits;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,7 +25,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <p>Deliberately not a Spring bean: a {@code Filter} bean would also be registered with the
  * servlet container and run twice.
  */
-public class RestRateLimitFilter extends OncePerRequestFilter {
+class RestRateLimitFilter extends OncePerRequestFilter {
 
   private static final String BODY =
       """
@@ -33,7 +35,7 @@ public class RestRateLimitFilter extends OncePerRequestFilter {
 
   private final RateLimits limits;
 
-  public RestRateLimitFilter(RateLimits limits) {
+  RestRateLimitFilter(RateLimits limits) {
     this.limits = limits;
   }
 

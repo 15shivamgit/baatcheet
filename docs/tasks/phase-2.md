@@ -48,7 +48,7 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 | T2.11 | Web UI | M6 | ✅ 2026-11-29 |
 | T2.12 | Error handling (Problem Details + STOMP errors) | M7 | ✅ 2026-11-29 |
 | T2.13 | Rate limiting | M7 | ✅ 2026-11-29 |
-| T2.14 | Full test suite (STOMP IT, security, ArchUnit) | M7 | ☐ |
+| T2.14 | Full test suite (STOMP IT, security, ArchUnit) | M7 | ✅ 2026-11-29 |
 | T2.15 | Docs update + release `v0.2.0` | M7 | ☐ |
 
 ---
@@ -359,6 +359,33 @@ real-time endpoint.
 ## T2.14 — Full test suite
 **Refs:** [07-testing §3](../specs/07-testing-strategy.md#baatcheet-web-phase-2)
 - `StompIT` end-to-end, security tests, ArchUnit rule "controllers don't use repositories", coverage gates.
+  ✅ *(See the Phase 2 traceability table in 07-testing §9.)*
+
+**Notes (2026-11-29):**
+- **ArchUnit (9 rules):** controllers — REST *and* STOMP — never touch `persistence`; no cycles between feature
+  packages; services never depend on `realtime` or Spring messaging; `persistence` depends on nothing above it;
+  JDBC/JPA query APIs only in `persistence`. The cycle rule found three real cycles, all fixed by moving code to
+  where it belongs: `CurrentUser` (+ the `uid` claim name) `auth` → `common` (cycle `auth ↔ user`, since T2.03);
+  `RateLimitedException` `ratelimit` → `common`; `RestRateLimitFilter` `ratelimit` → `config` (cycles from T2.13).
+- **Logging (06-security §3.6, NFR-07):** `logback-spring.xml` = Boot's console format with `%replace` masking of
+  `Bearer …`, JWT-shaped strings and JSON passwords. `LogMaskingIT` runs the production config at INFO (the rest
+  of the suite logs WARN via `logback-test.xml`, which would have hidden any INFO leak). Correction to the T2.12
+  note: Spring logs only the first 10 characters of an undecodable frame (`TextMessage.toString()`), so frames do
+  not leak tokens; the masking stays as defence in depth.
+- **NFR-04:** `MessagingIT.concurrentSendersInOneRoom` — two senders, 15 messages each, at once; all three
+  members receive the same 30 messages, each sender's in the order sent with increasing ids. Known limit: ids
+  are assigned at insert but delivered at commit, so with concurrent senders a lower id can be delivered after a
+  higher one (the UI places messages by id). A client that reconnects exactly in between could then miss that
+  message in its `after=<last id>` gap fill — rare; a fix (gap fill from a few ids back) is parking-lot item P-25.
+- **Build hygiene:** Mockito runs as a `-javaagent` (no self-attach warning; quoted because the local repository
+  path can contain spaces); flyway-parent's private repositories are switched off by id in the root POM (no more
+  401 metadata warnings); the unused `mockito-junit-jupiter` in `baatcheet-core` is gone.
+- Flakiness: the real-time, DM, rate-limit, error and room ITs (55 tests) ran 3 times in a row: all green.
+- `LogMaskingIT` first passed alone and failed in the full suite: Spring Boot initializes Logback once per JVM
+  while cached test contexts stay open, so its `logging.config` property was ignored after another IT. The test
+  now configures Logback itself before each test and restores `logback-test.xml` afterwards.
+- Result: 574 tests; line coverage core 99.1 %, protocol 99.6 %, tcp-server 89.4 %, cli-client 87.5 %, web 96.3 %.
+- Still open, by design: `prod` DB user with DML rights only, non-root Docker image, Dependabot — Phase 3 (T3.07).
 
 ## T2.15 — Docs update + release `v0.2.0`
 - Update specs status → *Implemented* for Phase 2 items; README "Run the web app" section; CHANGELOG; tag; phase gate;

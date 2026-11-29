@@ -1,4 +1,4 @@
-package dev.baatcheet.web.ratelimit;
+package dev.baatcheet.web.common;
 
 import dev.baatcheet.core.error.ChatException;
 import dev.baatcheet.core.error.ErrorCode;

@@ -26,8 +26,9 @@ Before adding a feature to a phase, it must move from here into [01-requirements
 | P-19 | Per-room Redis channels / Redis Streams for at-least-once delivery | Single channel is fine at our scale | Event volume > ~5k/s or missed-event issues | M |
 | P-20 | Internationalisation of UI strings (Hindi/English) | Not needed for MVP | UI is stable | S |
 | P-21 | Push / email notifications for mentions (`@alice`) | Needs mention parsing + notification service | After presence (FR-302) | M |
-| P-22 | ~~CI on GitHub Actions~~ — **done 2026-11-29** (`.github/workflows/ci.yml`, Linux + Windows); add Testcontainers jobs in Phase 2 | — | — | S |
+| P-22 | ~~CI on GitHub Actions~~ — **done 2026-11-29** (`.github/workflows/ci.yml`, Linux + Windows; Testcontainers ITs run on Linux) | — | — | S |
 | P-23 | Re-run LT-1 (1,000 clients × 1 msg/s) with the load generator on a second machine and/or Linux | On one 4-core laptop the generator itself uses ~2.8 cores; the T1.14 result mixes server and generator cost | Before Phase 3 load tests, or when a second machine is available | S |
 | P-24 | TCP write coalescing (writer waits up to ~1–2 ms to batch lines per system call) + JFR native-method sampling | T1.14: remaining cost ≈ 40 µs CPU per delivered line, mostly one socket write + one wake-up per line | If P-23 confirms the server is the bottleneck | M |
+| P-25 | Robust gap fill: fetch `after=<last id − margin>` (or track received ids) after a reconnect | T2.14: ids are assigned at insert but delivered at commit; with concurrent senders a lower id can arrive after a higher one, and a client reconnecting exactly in between misses it with `after=<last id>` | If users report missing messages after reconnects, or with Phase 3 multi-instance delivery | S |
 
 Effort: S ≤ 1 day · M 2–4 days · L 1–2 weeks · XL > 2 weeks.

@@ -13,9 +13,15 @@ import dev.baatcheet.web.TestcontainersConfiguration;
 import dev.baatcheet.web.message.MessageStored;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
+import java.util.stream.IntStream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -435,6 +441,62 @@ class MessagingIT {
 
     transactions.executeWithoutResult(status -> events.publishEvent(ghost));
     assertThat(at(next(alice.events), "$.data.content").toString()).isEqualTo("ghost");
+  }
+
+  @Test
+  @DisplayName(
+      "NFR-04: two concurrent senders -> every member gets all messages, each sender in order")
+  void concurrentSendersInOneRoom() throws Exception {
+    Chatter alice = new Chatter("alice");
+    Chatter bob = new Chatter("bob");
+    Chatter carol = new Chatter("carol");
+    String slug = createRoom(alice, "PUBLIC");
+    join(bob, slug);
+    join(carol, slug);
+    for (Chatter member : List.of(alice, bob, carol)) {
+      member.watching(slug);
+    }
+
+    int perSender = 15;
+    Thread aliceSends =
+        Thread.ofVirtual()
+            .start(() -> {
+              for (int i = 0; i < perSender; i++) alice.sendText(slug, "a" + i);
+            });
+    Thread bobSends =
+        Thread.ofVirtual()
+            .start(() -> {
+              for (int i = 0; i < perSender; i++) bob.sendText(slug, "b" + i);
+            });
+    aliceSends.join();
+    bobSends.join();
+
+    Set<Long> expectedIds = null;
+    for (Chatter member : List.of(alice, bob, carol)) {
+      List<String> contents = new ArrayList<>();
+      Map<String, Long> idOf = new HashMap<>();
+      while (contents.size() < 2 * perSender) {
+        String event = next(member.events);
+        if (!"message.created".equals(at(event, "$.type"))) continue;
+        String content = at(event, "$.data.content");
+        contents.add(content);
+        idOf.put(content, longAt(event, "$.data.id"));
+      }
+      // Each sender's own messages arrive in the order sent, with increasing ids.
+      for (String sender : List.of("a", "b")) {
+        List<String> own = contents.stream().filter(c -> c.startsWith(sender)).toList();
+        assertThat(own)
+            .as("%s sees %s's messages in order", member.name, sender)
+            .isEqualTo(IntStream.range(0, perSender).mapToObj(i -> sender + i).toList());
+        assertThat(own.stream().map(idOf::get).toList()).isSorted();
+      }
+      // Everyone has exactly the same messages (the UI orders them by id).
+      Set<Long> ids = new HashSet<>(idOf.values());
+      assertThat(ids).hasSize(2 * perSender);
+      if (expectedIds == null) expectedIds = ids;
+      assertThat(ids).isEqualTo(expectedIds);
+      assertThat(next(member.events, QUIET)).as("no duplicates").isNull();
+    }
   }
 
   @Test

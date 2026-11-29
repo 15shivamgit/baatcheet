@@ -85,9 +85,9 @@ hey bob, records are great
 
 | | |
 |---|---|
-| Tests | **567** — unit, concurrency (nickname races, ordering, deadlock), socket-level integration, logging, stress smoke; Phase 2: PostgreSQL integration (Testcontainers), REST security, end-to-end STOMP messaging and DMs, history pagination, web UI security headers, every error code's status and format, rate-limit floods; plus a headless-browser smoke test (`scripts/ui-smoke.mjs`) |
-| Line coverage | core 99 % · protocol 100 % · tcp-server 89 % · cli-client 88 % (JaCoCo gates in the build) |
-| Architecture | ArchUnit rules in every module: module boundaries, layering, no cycles, SLF4J-only logging |
+| Tests | **574** — unit, concurrency (nickname races, ordering, deadlock), socket-level integration, logging, stress smoke; Phase 2: PostgreSQL integration (Testcontainers), REST security, end-to-end STOMP messaging and DMs, history pagination, web UI security headers, every error code's status and format, rate-limit floods; plus a headless-browser smoke test (`scripts/ui-smoke.mjs`) |
+| Line coverage | core 99 % · protocol 100 % · tcp-server 89 % · cli-client 88 % · web 96 % (JaCoCo gates in the build) |
+| Architecture | ArchUnit rules in every module: module boundaries, layering, no cycles, SLF4J-only logging; in the web app also SQL only in `persistence` and services that never touch STOMP |
 | Load | 1,000 clients in 100-member rooms: **p99 41.6 ms** at 20,000 deliveries/s; 0 lost / 0 reordered in 13.5 M deliveries; live heap ≤ 49 MB — [stress report](docs/reports/2026-11-29-phase1-stress.md) |
 
 ## Architecture

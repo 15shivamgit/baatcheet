@@ -1,5 +1,6 @@
 package dev.baatcheet.web.ratelimit;
 
+import dev.baatcheet.web.common.RateLimitedException;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Optional;

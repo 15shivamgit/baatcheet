@@ -4,7 +4,6 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import dev.baatcheet.web.auth.JwtProperties;
 import dev.baatcheet.web.auth.PasswordHashingProperties;
 import dev.baatcheet.web.ratelimit.RateLimits;
-import dev.baatcheet.web.ratelimit.RestRateLimitFilter;
 import java.util.Map;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;

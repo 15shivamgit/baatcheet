@@ -50,8 +50,11 @@ Naming: unit tests `*Test.java` (Surefire), integration tests `*IT.java` (Failsa
 - Shutdown: clients receive `SYS` + `BYE` and the server stops within the grace period.
 
 ### baatcheet-web (Phase 2+)
-- Slice tests: `@WebMvcTest` for controllers (validation, Problem Details, status codes);
-  `@DataJpaTest` + Testcontainers PostgreSQL for repositories and queries (pagination, `ON CONFLICT`).
+- *As built (T2.14):* controller behaviour is tested through the **real** security chain and database
+  (`@SpringBootTest` + MockMvc + Testcontainers) instead of `@WebMvcTest` slices — slices would have mocked exactly
+  the service and security rules the tests are about. `@DataJpaTest` + Testcontainers PostgreSQL covers repositories
+  and queries (`PersistenceIT`: pagination, `ON CONFLICT`). Pure logic has unit tests (`ErrorStatusTest`,
+  `KeyedRateLimiterTest`, `StaticUiTest`, `AuthServiceTest` with Mockito).
 - Security tests: unauthenticated → 401; non-member → 403/404; JWT expired/tampered.
 - STOMP integration (`StompIT`): `@SpringBootTest(webEnvironment = RANDOM_PORT)`, two `WebSocketStompClient`s
   logged in as different users; assert message delivery, ack, history consistency, subscription rejection.
@@ -145,6 +148,24 @@ module, a `domain → service` dependency in core) — each was reported with th
 
 Every Phase 1 FR has at least one automated test; test names/`@DisplayName`s carry the FR id, so this table can
 be regenerated with a search for `FR-1` in `src/test`.
+
+### Phase 2 traceability (T2.14)
+
+| Requirement | Tests |
+|---|---|
+| FR-201 – FR-203 | `AuthIT` (register, login, profile, token attacks), `AuthServiceTest`, `JwtPropertiesTest` |
+| FR-204 – FR-206, FR-211, FR-214 | `RoomIT` (incl. concurrent joins, constant query count), `PersistenceIT` |
+| FR-207 | `MessagingIT`, `StompIT` (subscription and send authorization), `DmIT` |
+| FR-208 | `MessagingIT.rollbackPublishesNothing` (persist, then publish), `MessageHistoryIT`, `PersistenceIT` |
+| FR-209 | `DmIT` (incl. 16 concurrent opens, two tabs, third user), `MessageHistoryIT.dmHistory` |
+| FR-210 | `MessagingIT.resendIsIdempotent`, `PersistenceIT.idempotentInsert` |
+| FR-212 | `MessagingIT.membershipEvents`, `MessagingIT.formerMembersStopReceiving` |
+| FR-213 | `WebUiIT`, `StaticUiTest`, browser smoke test `scripts/ui-smoke.mjs` (14 steps) |
+| NFR-04 (P2) | `MessagingIT.perSenderOrder`, `MessagingIT.concurrentSendersInOneRoom` |
+| NFR-05 (P2) | [06-security §3](06-security.md#3-phase-2--web-application-controls); `ErrorHandlingIT`, `RateLimitIT`, `LogMaskingIT`, `WebUiIT` |
+| NFR-06 (P2) | `WebArchitectureTest` (9 rules incl. no package cycles, SQL only in `persistence`); JaCoCo gate 70 % for `baatcheet-web`, measured 96.3 % lines (2026-11-29) |
+| NFR-07 (P2) | `LogMaskingIT` (production logging config at INFO, masking of tokens and passwords) |
+| NFR-10 | Browser smoke test: 360 px layout, keyboard-reachable drawer, `aria-live` log; manual checklist §10 |
 
 ## 10. Manual test checklist (before each release)
 

@@ -2,7 +2,7 @@ package dev.baatcheet.web.realtime;
 
 import dev.baatcheet.core.error.ChatException;
 import dev.baatcheet.core.error.ErrorCode;
-import dev.baatcheet.web.auth.CurrentUser;
+import dev.baatcheet.web.common.CurrentUser;
 import dev.baatcheet.web.message.MessageAck;
 import dev.baatcheet.web.message.MessageService;
 import dev.baatcheet.web.message.SendMessage;

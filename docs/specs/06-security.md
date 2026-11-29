@@ -119,15 +119,22 @@ a phase is not done until its checklist is green (NFR-05).
 
 ### 3.6 Data protection
 
-- [ ] All SQL through JPA/parameterized queries — no string concatenation.
+- [x] All SQL through JPA/parameterized queries — no string concatenation. *(T2.14: `WebArchitectureTest.sqlOnlyInPersistence`
+      keeps JDBC/JPA query APIs inside `persistence`; every statement there is a constant with named parameters —
+      reviewed: `MessageWriter`, `RoomWriter`, the `@Query` JPQL in the repositories.)*
 - [x] DTOs never contain `passwordHash`; entities are never serialized directly. *(ArchUnit: controllers never touch the persistence package.)*
-- [ ] Message content, passwords and tokens are never logged at INFO or above; a log filter masks `Authorization`.
+- [x] Message content, passwords and tokens are never logged at INFO or above; a log filter masks `Authorization`.
+      *(T2.14: our code logs none of them; `logback-spring.xml` masks `Bearer …`, JWT-shaped strings and JSON
+      `"password"` values in every message and stack trace; `LogMaskingIT` checks the real console output with the
+      production config at INFO.)*
 - [ ] Database user for the app has only DML rights on its schema in the `prod` compose profile (Flyway runs with a
-      migration user).
+      migration user). *(Phase 3, with the production compose file — T3.07.)*
 
 ## 4. Secrets and supply chain
 
-- [ ] No secrets in git. `.env` is in `.gitignore`; `.env.example` documents variables with fake values.
+- [x] No secrets in git. `.env` is in `.gitignore`; `.env.example` documents variables with fake values. *(Checked
+      in T2.14. The only literal values are deliberate dev-only placeholders: the `dev` profile's JWT secret and
+      the compose default password `baatcheet-dev`; production fails to start without `BAATCHEET_JWT_SECRET`.)*
 - [ ] Docker images run as a non-root user; base image pinned by major version (`eclipse-temurin:25-jre`).
 - [ ] Dependencies managed by Spring Boot BOM / Maven `dependencyManagement`; run `./mvnw versions:display-dependency-updates`
       monthly. Optional: OWASP Dependency-Check or GitHub Dependabot in CI.

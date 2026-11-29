@@ -1,5 +1,6 @@
 package dev.baatcheet.web.auth;
 
+import dev.baatcheet.web.common.CurrentUser;
 import dev.baatcheet.web.persistence.UserEntity;
 import java.time.Clock;
 import java.time.Instant;
@@ -19,7 +20,8 @@ import org.springframework.stereotype.Service;
 public class TokenService {
 
   /** Claim holding the numeric user id; stable even if the username's case changes. */
-  public static final String USER_ID_CLAIM = "uid";
+  /** The user id claim; see {@link CurrentUser#USER_ID_CLAIM}. */
+  public static final String USER_ID_CLAIM = CurrentUser.USER_ID_CLAIM;
 
   /** An encoded token and its lifetime in seconds. */
   public record Token(String value, long expiresInSeconds) {}

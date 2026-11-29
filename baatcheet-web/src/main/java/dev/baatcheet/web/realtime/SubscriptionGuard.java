@@ -1,7 +1,7 @@
 package dev.baatcheet.web.realtime;
 
 import dev.baatcheet.core.error.ErrorCode;
-import dev.baatcheet.web.auth.CurrentUser;
+import dev.baatcheet.web.common.CurrentUser;
 import dev.baatcheet.web.room.RoomService;
 import java.security.Principal;
 import java.util.Optional;

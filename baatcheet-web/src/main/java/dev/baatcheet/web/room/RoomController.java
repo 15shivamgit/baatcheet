@@ -2,7 +2,7 @@ package dev.baatcheet.web.room;
 
 import dev.baatcheet.core.error.ChatException;
 import dev.baatcheet.core.error.ErrorCode;
-import dev.baatcheet.web.auth.CurrentUser;
+import dev.baatcheet.web.common.CurrentUser;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;

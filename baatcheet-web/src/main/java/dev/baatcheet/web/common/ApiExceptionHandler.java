@@ -2,7 +2,6 @@ package dev.baatcheet.web.common;
 
 import dev.baatcheet.core.error.ChatException;
 import dev.baatcheet.core.error.ErrorCode;
-import dev.baatcheet.web.ratelimit.RateLimitedException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.util.Comparator;

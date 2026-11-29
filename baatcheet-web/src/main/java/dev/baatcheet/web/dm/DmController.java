@@ -1,6 +1,6 @@
 package dev.baatcheet.web.dm;
 
-import dev.baatcheet.web.auth.CurrentUser;
+import dev.baatcheet.web.common.CurrentUser;
 import dev.baatcheet.web.room.RoomDto;
 import java.util.List;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;

@@ -46,6 +46,10 @@ Phase 2 (Spring Boot web chat) — see [docs/tasks/phase-2.md](docs/tasks/phase-
 - T2.13: rate limits from 05-api §3 — login 5/min per IP + username, registration 10/hour per IP, chat
   5/s (burst 10) per user, other REST 60/min per user; `429` with `Retry-After` or an `E_RATE_LIMITED`
   error event; memory-bounded; the core token bucket now supports slow rates.
+- T2.14: test suite completed — Phase 2 requirement→test traceability (07-testing §9), 9 ArchUnit rules for
+  the web module (no package cycles, SQL only in `persistence`, services never touch STOMP), log masking of
+  tokens and passwords with a test on the real output, a concurrent-senders ordering test; builds no longer
+  print the Mockito self-attach and Flyway repository warnings.
 
 ### Fixed
 - A member removed from a room (or leaving it) kept receiving its real-time events until reconnecting;
