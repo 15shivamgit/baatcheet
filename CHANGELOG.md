@@ -13,3 +13,5 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   `ChatException`, control-character `TextSanitizer`, sealed `ChatEvent` hierarchy.
 - T1.03: `CommandParser` for Baatcheet Text Protocol v1, sealed `Command` records, `CommandType`
   (usage/help source), `CommandParseException` with `E_UNKNOWN_COMMAND` / `E_BAD_ARGS`.
+- T1.04: sealed `ServerLine` records for all 14 server line types and `ServerLineCodec`
+  (exact spec encoding, millisecond UTC timestamps, lenient decoding, CR/LF injection guard).

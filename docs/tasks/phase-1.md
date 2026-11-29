@@ -22,7 +22,7 @@ rooms, private messages, robust limits, graceful shutdown, and a stress test pro
 | T1.01 | Bootstrap the multi-module build | M1 | ✅ 2026-11-29 |
 | T1.02 | Core domain types, error model, sanitizer | M2 | ✅ 2026-11-29 |
 | T1.03 | Protocol: command parser | M2 | ✅ 2026-11-29 |
-| T1.04 | Protocol: server-line codec | M2 | ☐ |
+| T1.04 | Protocol: server-line codec | M2 | ✅ 2026-11-29 |
 | T1.05 | Core: in-memory `ChatService` | M2 | ☐ |
 | T1.10 | Core: token-bucket rate limiter | M2 | ☐ |
 | T1.06 | TCP server: accept loop, config, limits, shutdown | M3 | ☐ |
@@ -141,8 +141,19 @@ points vs `char`, `Locale.ROOT` for case conversion.
 4. Timestamps via `DateTimeFormatter.ISO_INSTANT` with millisecond precision (truncate `Instant` to millis).
 
 **Acceptance**
-- [ ] Round-trip test: `decode(encode(x)).equals(Optional.of(x))` for a sample of every type, including text with spaces.
-- [ ] Encoding output matches the examples in 04-protocol §1.5 exactly.
+- [x] Round-trip test: `decode(encode(x)).equals(Optional.of(x))` for a sample of every type, including text with spaces.
+- [x] Encoding output matches the examples in 04-protocol §1.5 exactly.
+
+**Notes (done 2026-11-29):**
+- `ServerLine` records are nested in the sealed interface; `RoomCount` is a helper record (not a line).
+- Every record validates its fields: single-word fields have no whitespace; rest-of-line fields are non-blank and
+  contain **no CR/LF**, so no field can forge a second line on the wire. Instants are truncated to millis in the
+  constructor, which keeps round trips exact.
+- Timestamps use a fixed `uuuu-MM-dd'T'HH:mm:ss.SSS'Z'` formatter in UTC; `ISO_INSTANT` was not used because it
+  drops trailing zero fractions (`…:30Z` instead of `…:30.000Z`).
+- `decode` is lenient: unknown types **and** malformed lines return `Optional.empty()` (client never crashes).
+- A test checks the round-trip samples cover every class in `ServerLine.getPermittedSubclasses()`.
+- Result: 66 new tests (134 in the module); 100 % lines, 96/97 branches.
 
 **Java concepts:** pattern matching `switch` with record deconstruction, exhaustiveness checking, `java.time`.
 

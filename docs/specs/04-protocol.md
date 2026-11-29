@@ -66,7 +66,9 @@ Missing arguments → `ERR E_BAD_ARGS Usage: /msg <nick> <text>`.
 | `SYS` | `SYS <text>` | Informational server notice. |
 | `BYE` | `BYE <reason>` | Server is about to close the connection. |
 
-Clients must ignore unknown line types (forward compatibility).
+Clients must ignore unknown line types (forward compatibility). The reference decoder (`ServerLineCodec`)
+also ignores malformed lines of known types. No field ever contains CR or LF; single-word fields contain no
+whitespace; timestamps always have exactly three fraction digits.
 
 ### 1.4 Error codes (shared across all phases)
 
