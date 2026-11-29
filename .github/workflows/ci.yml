@@ -36,12 +36,13 @@ jobs:
           java-version: '25'
           cache: maven
 
+      # Windows runners can only run Windows containers, so Testcontainers tests (PostgreSQL, later
+      # Redis) are skipped there; socket-level TCP tests still run on both systems. Coverage gates
+      # are enforced on Linux, where every test runs (coverage does not depend on the OS).
       - name: Build and test
         shell: bash
-        run: ./mvnw -B -ntp verify
+        run: ./mvnw -B -ntp verify ${{ runner.os == 'Windows' && '-Djacoco.haltOnFailure=false' || '' }}
         env:
-          # Windows runners can only run Windows containers; Testcontainers tests (PostgreSQL,
-          # later Redis) run on the Linux job. Socket-level TCP tests still run on both.
           BAATCHEET_SKIP_LINUX_CONTAINERS: ${{ runner.os == 'Windows' }}
 
       - name: Upload test reports on failure
