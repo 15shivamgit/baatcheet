@@ -11,3 +11,5 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   Java 25 enforcement, Spotless formatting, JaCoCo coverage gates, ArchUnit dependency rules.
 - T1.02: core domain types (`Nickname`, `RoomName`, `MessageText`, `ChatMessage`), `ErrorCode` +
   `ChatException`, control-character `TextSanitizer`, sealed `ChatEvent` hierarchy.
+- T1.03: `CommandParser` for Baatcheet Text Protocol v1, sealed `Command` records, `CommandType`
+  (usage/help source), `CommandParseException` with `E_UNKNOWN_COMMAND` / `E_BAD_ARGS`.

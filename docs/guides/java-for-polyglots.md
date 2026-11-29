@@ -13,7 +13,7 @@ appears in Baatcheet, so you can learn Java *through* the project.
 | Data class, struct, TS type, Python `@dataclass` | **`record`** (immutable, auto `equals/hashCode/toString`) | `Nickname`, events, DTOs |
 | Rust enum with data, TS discriminated union, Kotlin sealed class | **`sealed interface` + records** | `Command`, `ServerLine`, `ChatEvent` |
 | `match` (Rust/Python/Scala) | **`switch` with pattern matching** + record deconstruction + `when` guards | codec, command handler |
-| `Option` / `Maybe` / `T \| undefined` | `Optional<T>` (for return values only) | lookups in `ChatService` |
+| `Option` / `Maybe` / `T \| undefined` | `Optional<T>` (return values; also optional record components such as `Command.Leave(Optional<String> room)`; never for fields of mutable classes or parameters) | lookups in `ChatService`, parsed commands |
 | Rust `Result<T, E>` / Go `error` | Exceptions (unchecked `RuntimeException` for domain errors) | `ChatException(ErrorCode)` |
 | Python `with`, C# `using`, Go `defer`, Rust `Drop` | **try-with-resources** (`AutoCloseable`) | sockets, streams |
 | Goroutines, green threads, async tasks | **Virtual threads** (`Thread.ofVirtual()`, `newVirtualThreadPerTaskExecutor()`) | one reader + one writer per connection |

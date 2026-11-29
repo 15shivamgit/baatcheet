@@ -21,7 +21,7 @@ rooms, private messages, robust limits, graceful shutdown, and a stress test pro
 |---|---|---|---|
 | T1.01 | Bootstrap the multi-module build | M1 | ✅ 2026-11-29 |
 | T1.02 | Core domain types, error model, sanitizer | M2 | ✅ 2026-11-29 |
-| T1.03 | Protocol: command parser | M2 | ☐ |
+| T1.03 | Protocol: command parser | M2 | ✅ 2026-11-29 |
 | T1.04 | Protocol: server-line codec | M2 | ☐ |
 | T1.05 | Core: in-memory `ChatService` | M2 | ☐ |
 | T1.10 | Core: token-bucket rate limiter | M2 | ☐ |
@@ -104,13 +104,26 @@ points vs `char`, `Locale.ROOT` for case conversion.
 1. Sealed `Command` interface with records: `Nick(String)`, `Join(String)`, `Leave(Optional<String>)`,
    `Say(String)`, `Msg(String to, String text)`, `Me(String)`, `Rooms()`, `Who(Optional<String>)`, `Help()`,
    `Ping()`, `Stats()`, `Quit(Optional<String>)`.
-2. `CommandParser.parse(String line)` → `Command`, or throws `ChatException(E_UNKNOWN_COMMAND | E_BAD_ARGS)`.
-   Handles case-insensitive names, `//` escape, extra whitespace, rest-of-line arguments.
+2. `CommandParser.parse(String line)` → `Optional<Command>`, or throws `CommandParseException` with wire code
+   `E_UNKNOWN_COMMAND` / `E_BAD_ARGS`. Handles case-insensitive names, `//` escape, extra whitespace,
+   rest-of-line arguments.
 3. The parser does **not** validate nicknames/rooms (that is core's job) — it only checks shape.
 
 **Acceptance**
-- [ ] Table-driven tests for every command, every usage error, and `//hello` → `Say("/hello")`.
-- [ ] Empty/blank line → parser returns `Optional.empty()` (ignored by caller).
+- [x] Table-driven tests for every command, every usage error, and `//hello` → `Say("/hello")`.
+- [x] Empty/blank line → parser returns `Optional.empty()` (ignored by caller).
+
+**Notes (done 2026-11-29):**
+- Spec fix: the parser throws its own `CommandParseException` instead of core's `ChatException`, because
+  `baatcheet-protocol` must not depend on `baatcheet-core` (ADR-006, ArchUnit rule). `code()` returns the same
+  wire codes, so T1.09 maps it with `ErrorCode.valueOf(e.code())`.
+- Command records are nested in the sealed `Command` interface (`Command.Join` …); `permits` is inferred.
+- `CommandType` enum holds name, usage and description for every command: the single source for
+  `Usage: …` errors and for the `/help` output in T1.09.
+- Unknown command names are echoed only if they match `[A-Za-z0-9_-]{1,20}`; otherwise the message is generic
+  (no control characters or huge strings reflected back).
+- A line starting with whitespace (` /join #x`) is chat text, not a command, matching "a line starting with `/`".
+- Result: 68 tests, 100 % line and branch coverage in `baatcheet-protocol`.
 
 **Java concepts:** sealed types + records as algebraic data types, `String.split(regex, limit)`, `Optional`.
 

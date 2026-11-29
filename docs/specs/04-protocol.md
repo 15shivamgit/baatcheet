@@ -121,7 +121,11 @@ S: BYE see you
 - Split a command line with `line.split(" ", n)` using a per-command limit, e.g. `/msg` → limit 3, so the text
   keeps its spaces.
 - Parser output is a sealed `Command` type. Parsing never touches the `ChatService`; it is a pure function and
-  is unit-tested exhaustively (T1.03).
+  is unit-tested exhaustively (T1.03). Parse failures throw `CommandParseException` (protocol module) carrying
+  `E_UNKNOWN_COMMAND` or `E_BAD_ARGS`.
+- The command name is read **immediately** after `/` (so `/ join` is an unknown command), then arguments are
+  separated by one or more whitespace characters. A line starting with whitespace is chat text.
+- Unknown command names are echoed in the error only if they match `[A-Za-z0-9_-]{1,20}`.
 - The server sanitizes text **before** validation (strip control chars, trim). The client sanitizes again before
   printing (defence in depth).
 
