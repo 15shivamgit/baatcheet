@@ -89,9 +89,8 @@ a phase is not done until its checklist is green (NFR-05).
 
 - [ ] `SubscriptionGuard` (inbound `ChannelInterceptor`): `SUBSCRIBE /topic/rooms/{slug}/**` only for room members;
       `SEND` only to `/app/**`.
-- [ ] Every service method re-checks membership/ownership (do not trust that the interceptor ran — defence in depth).
-- [ ] Private and DM rooms are invisible to non-members: return 404 rather than 403 where existence itself is
-      sensitive (DMs).
+- [x] Every service method re-checks membership/ownership (do not trust that the interceptor ran — defence in depth). *(REST: `RoomService`, T2.04.)*
+- [x] Private and DM rooms are invisible to non-members: every endpoint returns 404, never 403. *(T2.04.)*
 - [ ] History endpoint checks membership for every page request.
 
 ### 3.5 Browser security

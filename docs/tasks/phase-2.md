@@ -38,7 +38,7 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 | T2.01 | `baatcheet-web` module + Postgres via Docker Compose | M5 | ✅ 2026-11-29 |
 | T2.02 | Flyway schema, JPA entities, repositories | M5 | ✅ 2026-11-29 |
 | T2.03 | Auth: register, login, JWT, security filter chain | M5 | ✅ 2026-11-29 |
-| T2.04 | Rooms REST API | M5 | ☐ |
+| T2.04 | Rooms REST API | M5 | ✅ 2026-11-29 |
 | T2.05 | WebSocket + STOMP configuration | M6 | ☐ |
 | T2.06 | STOMP CONNECT authentication | M6 | ☐ |
 | T2.07 | Subscription / destination authorization | M6 | ☐ |
@@ -121,6 +121,19 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 **Refs:** FR-204, FR-205, FR-206, FR-211, FR-214, [05-api §2.2](../specs/05-api.md#22-rooms)
 - `RoomService` (transactional) + `RoomController`; DTO records; membership/ownership checks in the service.
 - **Accept:** `@WebMvcTest` + service tests; private room hidden from non-members.
+  ✅ *(`RoomIT`: 16 tests through the real stack on PostgreSQL — create/validation/duplicates, join idempotency,
+  joined vs public lists, private rooms 404 for non-members on every endpoint, owner-only membership management,
+  ownership transfer, last member keeps the room, `general` has no owner, and a Hibernate-statistics test proving the
+  room list runs ≤ 3 SQL statements for 1 or 12 rooms. Full-stack tests replaced the planned `@WebMvcTest` slices.)*
+
+**Notes (done 2026-11-29):**
+- Spec fix: private/direct rooms answer **404** (not 403) to non-members everywhere (05-api updated).
+- Slugs reuse the core `RoomName` rule; `dm-` prefix reserved; `DIRECT` cannot be created here (`RoomVisibility`
+  enum has no such value → 400 from Jackson).
+- Room lists: rooms + grouped member counts + caller's memberships = 3 queries regardless of size (no N+1).
+- Members list is one JPQL join to `UserEntity` (`MemberRow` projection).
+- Helpers: `CurrentUser.id(jwt)`, `Timestamps.now(clock)` (millisecond precision everywhere).
+- Milestone **M5** (Spring + DB + auth + rooms) complete.
 
 ## T2.05 — WebSocket + STOMP configuration
 **Refs:** ADR-007, [04-protocol §3.1–3.2](../specs/04-protocol.md#31-connection)

@@ -4,12 +4,11 @@ import dev.baatcheet.core.domain.Nickname;
 import dev.baatcheet.core.domain.TextSanitizer;
 import dev.baatcheet.core.error.ChatException;
 import dev.baatcheet.core.error.ErrorCode;
+import dev.baatcheet.web.common.Timestamps;
 import dev.baatcheet.web.persistence.UserEntity;
 import dev.baatcheet.web.persistence.UserRepository;
 import dev.baatcheet.web.user.UserDto;
 import java.time.Clock;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,7 +68,8 @@ public class AuthService {
     String hash = passwordEncoder.encode(request.password());
     try {
       UserEntity saved =
-          users.saveAndFlush(new UserEntity(username.value(), displayName, hash, now()));
+          users.saveAndFlush(
+              new UserEntity(username.value(), displayName, hash, Timestamps.now(clock)));
       log.info("Registered user {} (id {})", saved.getUsername(), saved.getId());
       return UserDto.of(saved);
     } catch (DataIntegrityViolationException concurrentRegistration) {
@@ -95,14 +95,6 @@ public class AuthService {
     log.info("User {} logged in", user.get().getUsername());
     return new LoginResponse(
         token.value(), "Bearer", token.expiresInSeconds(), UserDto.of(user.get()));
-  }
-
-  /**
-   * Millisecond precision, like every timestamp on the wire (02-architecture §7). Without this the
-   * register response showed nanoseconds while later reads showed PostgreSQL's microseconds.
-   */
-  private Instant now() {
-    return clock.instant().truncatedTo(ChronoUnit.MILLIS);
   }
 
   private Optional<UserEntity> findUser(String rawUsername) {

@@ -1,6 +1,6 @@
 package dev.baatcheet.web.user;
 
-import dev.baatcheet.web.auth.TokenService;
+import dev.baatcheet.web.auth.CurrentUser;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,8 +22,7 @@ class UserController {
   /** FR-203: the caller's own profile, identified by the token's {@code uid} claim. */
   @GetMapping("/me")
   UserDto me(@AuthenticationPrincipal Jwt token) {
-    Number userId = token.getClaim(TokenService.USER_ID_CLAIM);
-    return users.byId(userId.longValue());
+    return users.byId(CurrentUser.id(token));
   }
 
   @GetMapping("/{username}")

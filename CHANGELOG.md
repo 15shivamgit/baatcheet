@@ -19,6 +19,8 @@ Phase 2 (Spring Boot web chat) — see [docs/tasks/phase-2.md](docs/tasks/phase-
 - T2.03: accounts — `POST /api/v1/auth/register`, `POST /api/v1/auth/login` (HS256 JWT, 60 min),
   `GET /api/v1/users/me`, `GET /api/v1/users/{username}`; BCrypt (cost 12), uniform login errors with a
   dummy-hash check, fail-fast JWT secret, RFC 9457 errors with `code`; 26 new tests incl. token attacks.
+- T2.04: rooms REST API — create, list (joined/public), get, join/leave, members, owner-managed
+  membership, ownership transfer; private rooms hidden (404) from non-members; constant-query room lists.
 
 ## [0.1.0] - 2026-11-29
 

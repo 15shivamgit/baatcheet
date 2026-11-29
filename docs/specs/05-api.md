@@ -69,12 +69,12 @@ Login failure always returns `401 E_UNAUTHORIZED` with the same message for unkn
 |---|---|---|---|
 | `GET /api/v1/rooms?scope=joined` | `scope` = `joined` (default) or `public` | `200` `RoomDto[]` | FR-205 |
 | `POST /api/v1/rooms` | `{ "slug": "java", "name": "Java", "description": "…", "type": "PUBLIC" }` | `201` `RoomDto` | FR-204 |
-| `GET /api/v1/rooms/{slug}` | — | `200` `RoomDto` (403 if private and not a member) | FR-205 |
-| `PUT /api/v1/rooms/{slug}/members/me` | — | `204` (idempotent join; 403 for private rooms) | FR-206 |
-| `DELETE /api/v1/rooms/{slug}/members/me` | — | `204` (owner leaving transfers ownership to the oldest member; last member leaving keeps the room) | FR-206 |
-| `GET /api/v1/rooms/{slug}/members` | — | `200` `MemberDto[]` | FR-211 |
-| `PUT /api/v1/rooms/{slug}/members/{username}` | — | `204` owner adds member to private room | FR-214 |
-| `DELETE /api/v1/rooms/{slug}/members/{username}` | — | `204` owner removes member | FR-214 |
+| `GET /api/v1/rooms/{slug}` | — | `200` `RoomDto`; **404** if private/direct and not a member (existence stays hidden) | FR-205 |
+| `PUT /api/v1/rooms/{slug}/members/me` | — | `204` (idempotent join; 404 for private rooms you are not in) | FR-206 |
+| `DELETE /api/v1/rooms/{slug}/members/me` | — | `204`, idempotent (owner leaving transfers ownership to the longest-standing member; last member leaving keeps the room) | FR-206 |
+| `GET /api/v1/rooms/{slug}/members` | — | `200` `MemberDto[]` in join order; members only (`403 E_NOT_IN_ROOM` for public rooms, 404 for private) | FR-211 |
+| `PUT /api/v1/rooms/{slug}/members/{username}` | — | `204` owner adds a member (idempotent); `403 E_FORBIDDEN` for non-owners and for rooms without an owner such as `general` | FR-214 |
+| `DELETE /api/v1/rooms/{slug}/members/{username}` | — | `204` owner removes a member (removing yourself = leaving) | FR-214 |
 
 ```jsonc
 // RoomDto
@@ -82,8 +82,10 @@ Login failure always returns `401 E_UNAUTHORIZED` with the same message for unkn
   "slug": "java", "name": "Java", "description": "All things JVM", "type": "PUBLIC",
   "memberCount": 12, "joined": true, "role": "MEMBER",
   "unreadCount": 3,                 // Phase 3 (FR-303), 0 before that
-  "lastMessage": { "id": 2001, "sender": "bob", "preview": "see you", "createdAt": "…" }
+  "lastMessage": { "id": 2001, "sender": "bob", "preview": "see you", "createdAt": "…" }   // planned; not returned yet
 }
+// Slugs follow the room-name rule without '#'; input is lower-cased; 'dm-…' is reserved (ADR-010).
+// "role" is null when the caller is not a member.
 // MemberDto
 { "username": "bob", "displayName": "Bob", "role": "OWNER", "joinedAt": "…", "online": true }
 ```
