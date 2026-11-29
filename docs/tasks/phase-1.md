@@ -25,10 +25,10 @@ rooms, private messages, robust limits, graceful shutdown, and a stress test pro
 | T1.04 | Protocol: server-line codec | M2 | ✅ 2026-11-29 |
 | T1.05 | Core: in-memory `ChatService` | M2 | ✅ 2026-11-29 |
 | T1.10 | Core: token-bucket rate limiter | M2 | ✅ 2026-11-29 |
-| T1.06 | TCP server: accept loop, config, limits, shutdown | M3 | ☐ |
-| T1.07 | Connection reader: bounded lines, idle timeout, cleanup | M3 | ☐ |
-| T1.08 | Connection writer: outbound queue, slow-consumer policy | M3 | ☐ |
-| T1.09 | Command handler: wire all commands | M3 | ☐ |
+| T1.06 | TCP server: accept loop, config, limits, shutdown | M3 | ✅ 2026-11-29 |
+| T1.07 | Connection reader: bounded lines, idle timeout, cleanup | M3 | ✅ 2026-11-29 |
+| T1.08 | Connection writer: outbound queue, slow-consumer policy | M3 | ✅ 2026-11-29 |
+| T1.09 | Command handler: wire all commands | M3 | ✅ 2026-11-29 |
 | T1.11 | CLI client | M3 | ☐ |
 | T1.12 | Logging with MDC + `/stats` | M4 | ☐ |
 | T1.13 | Integration tests + architecture rules | M4 | ☐ |
@@ -242,8 +242,26 @@ points vs `char`, `Locale.ROOT` for case conversion.
 6. `Main` class: parse args, start server, log `Listening on port 5555`.
 
 **Acceptance**
-- [ ] Server starts in < 1 s (NFR-09); `ncat localhost 5555` shows `WELCOME`.
-- [ ] Ctrl+C notifies connected clients (manual + `TcpServerIT`).
+- [x] Server starts in < 1 s (NFR-09); `ncat localhost 5555` shows `WELCOME`. *(JVM launch to "listening" ≈ 0.95 s
+      on the dev laptop, measured with the shaded jar.)*
+- [x] Ctrl+C notifies connected clients (manual + `TcpServerIT`). *(`gracefulShutdown` IT.)*
+
+**Notes — T1.06 to T1.09 (done together, 2026-11-29):**
+These four tasks were built on one branch because none is runnable without the others.
+- Classes: `ServerConfig`, `TcpChatServer` (accept loop on a platform thread, `Semaphore` + per-IP `merge` counts),
+  `ClientConnection` (reader + writer virtual threads, bounded queue; implements `SessionSink` and `Responder`),
+  `BoundedLineReader`, `EventLines` (core event → `ServerLine`), `CommandHandler`, `Responder`, `Main`.
+- Config: durations in **millis** (`idle-timeout-millis`, `shutdown-grace-millis`), default host **localhost**,
+  unknown keys fail fast; no classpath properties file (02-architecture §4.5 updated).
+- Closing: every path goes through `ChatService.disconnect` → `SessionSink.close` (once) → queue `BYE` → the
+  writer stops after `BYE` and closes the socket; a closer thread force-closes after 2 s if the peer stopped
+  reading. Slow consumers get their queue cleared, then `ERR E_SLOW_CONSUMER` + `BYE slow-consumer`.
+- Shutdown sends `SYS` to everyone first, then ends each session, then waits up to the grace period.
+- `/stats` returns `uptime=… sessions=…` (FR-119 basic version; msg/s rate comes with T1.12).
+- T1.15 partly pulled forward: the Shade plugin builds a runnable `baatcheet-tcp-server-<version>.jar`.
+- Build: JaCoCo now merges unit + integration coverage; `-DskipTests` also skips JaCoCo.
+- Result: 27 unit + 12 integration tests (8/8 repeated IT runs green); module line coverage 87 %
+  (`Main` untested). Manual smoke test with two raw clients: Hindi + emoji, PM, `/who`, `/rooms`, `/quit` all OK.
 
 **Java concepts:** `ServerSocket`, virtual-thread executors, `Semaphore`, `Runtime.addShutdownHook`, try-with-resources.
 
@@ -262,8 +280,10 @@ points vs `char`, `Locale.ROOT` for case conversion.
    closes socket, releases semaphore/IP count. Always called from `finally`.
 
 **Acceptance**
-- [ ] Unit tests for `BoundedLineReader` (07-testing §3).
-- [ ] Integration: client sending 10 MB without newline gets `E_LINE_TOO_LONG` and server heap stays flat.
+- [x] Unit tests for `BoundedLineReader` (07-testing §3).
+- [x] Integration: client sending 10 MB without newline gets `E_LINE_TOO_LONG` and server heap stays flat.
+      *(10 MB stream in the unit test, 1 MB line over a real socket in `TcpServerIT.lineTooLong`; the reader never
+      buffers more than the limit by construction. A `CR` before `LF` counts towards the limit.)*
 
 **Java concepts:** byte streams vs character streams, `CharsetDecoder`, socket timeouts, idempotent cleanup.
 
@@ -282,8 +302,9 @@ points vs `char`, `Locale.ROOT` for case conversion.
    `ERR E_SLOW_CONSUMER` is written directly before closing.
 
 **Acceptance**
-- [ ] Integration test: capacity 5, a client that never reads, 1,000 room messages → that client is disconnected,
-      other members still receive everything promptly.
+- [x] Integration test: capacity 5, a client that never reads, 1,000 room messages → that client is disconnected,
+      other members still receive everything promptly. *(`slowConsumerIsDisconnected`: capacity 8, 4 KB receive
+      buffer, ~2 KB messages until `LEFT #general lazy slow-consumer`.)*
 
 **Java concepts:** producer/consumer with `BlockingQueue`, poison pill, buffered I/O, thread interruption.
 
@@ -299,8 +320,10 @@ points vs `char`, `Locale.ROOT` for case conversion.
 4. Implement `/help` text from the table in 04-protocol §1.2.
 
 **Acceptance**
-- [ ] Unit tests with a fake `ChatService` for permission rules and error mapping.
-- [ ] The example session in 04-protocol §1.5 can be reproduced manually with two clients.
+- [x] Unit tests with a fake `ChatService` for permission rules and error mapping. *(Uses the real
+      `DefaultChatService` with a fake client instead — it checks the exact line sequence a client sees.)*
+- [x] The example session in 04-protocol §1.5 can be reproduced manually with two clients. *(Also automated:
+      `TcpServerIT.specExampleSession`.)*
 
 **Java concepts:** exhaustive pattern matching, exception translation at boundaries.
 

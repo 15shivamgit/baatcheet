@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Console logging for the TCP server. MDC: session id and nickname (NFR-07).
+     Message content is never logged at INFO or above. -->
+<configuration>
+  <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <pattern>%d{HH:mm:ss.SSS} %-5level [%X{session:--}/%X{user:--}] %logger{20} - %msg%n</pattern>
+    </encoder>
+  </appender>
+
+  <logger name="dev.baatcheet" level="INFO"/>
+
+  <root level="WARN">
+    <appender-ref ref="CONSOLE"/>
+  </root>
+</configuration>

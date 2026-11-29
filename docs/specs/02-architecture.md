@@ -189,17 +189,23 @@ runs from a `finally` block of the reader loop.
 
 | Setting | Default | Property |
 |---|---|---|
+| Bind address | `localhost` (use `0.0.0.0` for LAN; Phase 1 has no TLS/auth) | `baatcheet.host` |
 | Port | 5555 | `baatcheet.port` |
 | Max concurrent connections | 10,000 | `baatcheet.max-connections` |
 | Max connections per IP | 20 | `baatcheet.max-connections-per-ip` |
 | Max line length (bytes, incl. command) | 4,096 | `baatcheet.max-line-bytes` |
-| Idle timeout (no bytes received) | 300 s | `baatcheet.idle-timeout-seconds` |
+| Idle timeout (no bytes received) | 300,000 ms | `baatcheet.idle-timeout-millis` |
 | Outbound queue capacity | 1,000 lines | `baatcheet.outbound-queue-capacity` |
 | Rate limit | 5 msg/s, burst 10 | `baatcheet.rate.per-second`, `baatcheet.rate.burst` |
-| Shutdown grace period | 5 s | `baatcheet.shutdown-grace-seconds` |
+| Shutdown grace period | 5,000 ms | `baatcheet.shutdown-grace-millis` |
 
-Configuration is read from `baatcheet.properties` (classpath default) → optional external file → `-D` system
-properties → CLI args `--port=6000` (later wins).
+Configuration layers (later wins): built-in defaults → optional file `--config=path` (keys with or without the
+`baatcheet.` prefix) → `-Dbaatcheet.*` system properties → CLI args `--port=6000`. Unknown keys and invalid values
+fail at startup with a message listing the known settings. Durations are in milliseconds so tests can use short
+timeouts. *(Changed in T1.06: seconds → millis; no classpath properties file — the defaults live in `ServerConfig`.)*
+
+Each connection's writer gets a 2 s grace period to flush `BYE` after the core closes the session; then the socket
+is closed forcibly (covers peers that stopped reading).
 
 ---
 

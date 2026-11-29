@@ -20,3 +20,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   handling, with the `SessionSink` port. Concurrency tests for races, ordering and deadlock freedom.
 - T1.10: per-session token-bucket rate limiting (`RateLimit`, `TokenBucket`; default 5 msg/s,
   burst 10) shared by messages, actions and private messages → `E_RATE_LIMITED`.
+- T1.06–T1.09: working TCP chat server — `TcpChatServer` (global and per-IP limits, graceful
+  shutdown), `ClientConnection` (reader/writer virtual threads, bounded queue, slow-consumer
+  handling, idle timeout), `BoundedLineReader`, `CommandHandler` for every command, layered
+  `ServerConfig`, runnable shaded jar. Unit tests plus 12 socket-level integration tests.

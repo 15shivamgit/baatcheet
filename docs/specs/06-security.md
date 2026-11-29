@@ -45,6 +45,8 @@ a phase is not done until its checklist is green (NFR-05).
 ### 2.4 Known limitations (accepted for Phase 1)
 
 - No TLS: traffic is plaintext → use only on localhost/LAN. (TLS via `SSLServerSocket` is in the PARKING-LOT.)
+  The server therefore binds to `localhost` by default; LAN access needs an explicit `--host=0.0.0.0`.
+- `/quit` messages are user content and are not written to INFO logs (only standard reasons are).
 - No authentication: nicknames are first-come-first-served and not persistent.
 
 ## 3. Phase 2+ — Web application controls
