@@ -1,0 +1,113 @@
+# 07 — Testing Strategy
+
+**Status:** Draft v1 · **Last updated:** 2026-11-29
+
+## 1. Principles
+
+- **Tests are written from the spec.** Each acceptance criterion in [01-requirements](01-requirements.md) becomes at
+  least one test; test names reference the FR id (e.g. `@DisplayName("FR-102: duplicate nickname is rejected")`).
+- **Test-first for pure logic** (parser, codec, validation, rate limiter, ChatService): write the failing test, then
+  the code.
+- **Real networking in integration tests.** Use real sockets on random ports and real databases in containers — no
+  mocking of what we are actually trying to test.
+- **Deterministic tests.** Inject `Clock`; never `Thread.sleep()` to wait for a result — use `BlockingQueue.poll(timeout)`,
+  `CountDownLatch`, or Awaitility.
+
+## 2. Test pyramid
+
+| Level | Share | Scope | Tools | Runs |
+|---|---|---|---|---|
+| Unit | ~70 % | One class; no I/O | JUnit Jupiter, AssertJ, Mockito (only for ports) | `./mvnw test` (every build, < 10 s) |
+| Integration | ~25 % | Several modules with real I/O: sockets, DB, Redis, STOMP | JUnit, Testcontainers, Spring Boot Test, `WebSocketStompClient` | `./mvnw verify` (Failsafe, `*IT.java`) |
+| End-to-end / load | ~5 % | Whole deployed system | Gatling, manual browser checklist | On demand / before a release |
+| Architecture | always | Dependency rules | ArchUnit | `./mvnw test` |
+
+Naming: unit tests `*Test.java` (Surefire), integration tests `*IT.java` (Failsafe).
+
+## 3. What to test, per module
+
+### baatcheet-core
+- Value types: every valid/invalid example in the validation table, incl. boundaries (2, 3, 20, 21 chars),
+  reserved names, Unicode, case-insensitivity. Use `@ParameterizedTest` + `@CsvSource`.
+- Sanitizer: strips each control-char range; keeps emoji and non-Latin scripts (e.g. `नमस्ते 👋`).
+- `TokenBucket`: refill over time using a fake `Clock`; burst; never exceeds capacity.
+- `DefaultChatService` with fake `SessionSink`s that record events:
+  - register / duplicate / release on disconnect,
+  - join creates room, leave deletes empty room (except `#general`),
+  - fan-out reaches all members, including sender,
+  - invariants from [03-data-model §3](03-data-model.md#3-phase-1--in-memory-structures) hold after every operation.
+
+### baatcheet-protocol
+- `CommandParser`: every command, every error (`E_UNKNOWN_COMMAND`, `E_BAD_ARGS`), case-insensitivity, `//` escape,
+  extra spaces, rest-of-line fields.
+- `ServerLineCodec`: **round-trip property** — `decode(encode(x)).equals(x)` for every `ServerLine` type.
+
+### baatcheet-tcp-server
+- `BoundedLineReader`: LF, CRLF, exactly-at-limit, over-limit then normal line, invalid UTF-8, EOF mid-line.
+- Integration (`TcpServerIT`): start server on port `0` (random), connect real `Socket` test clients
+  (`TestClient` helper with `expectLine(prefix, timeout)`), and run every Gherkin scenario from 01-requirements.
+- Idle timeout with a 1 s configured timeout; slow consumer with queue capacity 5 and a client that never reads.
+- Shutdown: clients receive `SYS` + `BYE` and the server stops within the grace period.
+
+### baatcheet-web (Phase 2+)
+- Slice tests: `@WebMvcTest` for controllers (validation, Problem Details, status codes);
+  `@DataJpaTest` + Testcontainers PostgreSQL for repositories and queries (pagination, `ON CONFLICT`).
+- Security tests: unauthenticated → 401; non-member → 403/404; JWT expired/tampered.
+- STOMP integration (`StompIT`): `@SpringBootTest(webEnvironment = RANDOM_PORT)`, two `WebSocketStompClient`s
+  logged in as different users; assert message delivery, ack, history consistency, subscription rejection.
+- Flyway: migrations apply cleanly on an empty PostgreSQL container (any `*IT` does this automatically).
+- Phase 3: `RedisFanoutIT` starts **two application contexts** on different ports sharing one Redis + Postgres
+  container; a client on context A receives messages sent via context B.
+
+## 4. Concurrency testing (Phase 1 focus)
+
+Concurrency bugs do not show up in single-threaded tests. Techniques we use:
+
+1. **Many clients on virtual threads:** spawn 200 test clients with `Executors.newVirtualThreadPerTaskExecutor()`,
+   all join one room, each sends 50 messages → assert every client received all 10,000 messages and **in the same
+   order** (compare the sequences).
+2. **Join/leave storms:** 100 threads repeatedly join/leave random rooms for 5 s; afterwards check invariants
+   (no empty non-general rooms, member sets consistent).
+3. **Nickname races:** 100 threads try to register the same nickname simultaneously → exactly one succeeds.
+4. Use `@RepeatedTest(20)` on race-prone tests locally to shake out flakiness; keep 1 repetition in CI.
+
+## 5. Performance and load tests
+
+| ID | Phase | Scenario | Target | Tool |
+|---|---|---|---|---|
+| LT-1 | 1 | 1,000 TCP clients connect; 10 rooms × 100 members; each client sends 1 msg/s for 2 min | NFR-01 (p99 < 50 ms), NFR-03 (heap ≤ 512 MB) | Custom Java `StressClient` in test scope (T1.14) |
+| LT-2 | 3 | Ramp to 2,000 STOMP users over 2 min across 2 instances; 50 rooms; aggregate 200 msg/s for 5 min | NFR-02 (p95 < 250 ms, 0 % loss) | Gatling Java DSL (T3.10) |
+| LT-3 | 3 | Kill one app instance during LT-2 | Clients reconnect to the other instance within 30 s; no message persisted twice | Gatling + `docker compose kill` |
+
+Latency measurement: the sender embeds `System.currentTimeMillis()` in the message text (test mode); receivers
+compute delta (same machine, so clocks match). Record results in `docs/reports/<date>-<scenario>.md` with
+hardware details.
+
+## 6. Coverage and quality gates (CI)
+
+| Gate | Threshold | Tool |
+|---|---|---|
+| Line coverage core + protocol | ≥ 80 % | JaCoCo (`jacoco:check`) |
+| Line coverage overall | ≥ 70 % | JaCoCo |
+| Architecture rules | 0 violations | ArchUnit |
+| Formatting | 0 diffs | Spotless (`spotless:check`) |
+| Compiler warnings | treated as errors in core/protocol (`-Xlint:all -Werror`) | maven-compiler-plugin |
+
+Coverage is a floor, not a goal: a test without meaningful assertions does not count.
+
+## 7. Commands
+
+```powershell
+.\mvnw.cmd test                       # unit + architecture tests
+.\mvnw.cmd verify                     # + integration tests, coverage, formatting check
+.\mvnw.cmd -pl baatcheet-core test    # one module
+.\mvnw.cmd -Dtest=CommandParserTest test
+.\mvnw.cmd -pl baatcheet-load-tests gatling:test   # Phase 3 load test
+```
+
+## 8. Manual test checklist (before each release)
+
+- [ ] Two CLI clients + one `ncat` client chat in 2 rooms; PMs work; `/quit` cleanup visible. *(v0.1.0)*
+- [ ] Two browsers (one private window) register, chat, DM, reload page → history intact. *(v0.2.0)*
+- [ ] Kill the server while browsers are open → UI shows "reconnecting…" and recovers. *(v0.2.0)*
+- [ ] Two browsers on different instances (check `origin` in envelope) chat in real time; typing + presence work. *(v1.0.0)*

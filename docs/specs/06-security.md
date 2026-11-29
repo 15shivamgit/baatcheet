@@ -1,0 +1,130 @@
+# 06 — Security
+
+**Status:** Draft v1 · **Last updated:** 2026-11-29
+
+Baatcheet is a learning project, but it is built as if it would face the internet. Each phase has a checklist;
+a phase is not done until its checklist is green (NFR-05).
+
+## 1. Assets and threats
+
+| Asset | Threat (STRIDE) | Example attack | Mitigation (section) |
+|---|---|---|---|
+| Server availability | **D**enial of service | 50k idle connections; huge lines; message floods; slow readers | §2 limits, rate limits, slow-consumer policy |
+| Other users' terminals / browsers | **T**ampering / injection | ANSI escape codes that clear screens or fake messages; `<script>` in messages | §2.3 sanitizing, §3.5 XSS |
+| Identity | **S**poofing | Stealing a JWT; guessing passwords; impersonating a nickname | §3.1–3.3 |
+| Private conversations | **I**nformation disclosure | Subscribing to someone else's room or DM topic; reading history without membership | §3.4 authorization |
+| Account data | Information disclosure | Leaked password hashes; secrets in git; tokens in logs | §3.1, §4 |
+| Audit trail | **R**epudiation | "I never sent that" | Messages store `sender_id` + server timestamp (no client-supplied sender ever) |
+| Privileges | **E**levation of privilege | Non-owner adding members to a private room | §3.4 |
+
+## 2. Phase 1 — TCP server controls
+
+### 2.1 Resource limits (all in 02-architecture §4.5)
+
+- [ ] Max total connections (Semaphore) and per-IP connections → `ERR E_SERVER_FULL` + close.
+- [ ] Bounded line reader: hard 4,096-byte limit; never use unbounded `BufferedReader.readLine()` on untrusted
+      input (an attacker could send gigabytes without a newline).
+- [ ] Idle timeout via `Socket.setSoTimeout` → `ERR E_IDLE_TIMEOUT` + close.
+- [ ] Bounded outbound queue; slow consumers disconnected (ADR-005).
+- [ ] Token-bucket rate limit for chat messages and PMs (5/s, burst 10).
+- [ ] Invalid UTF-8 is decoded with replacement characters (`CodingErrorAction.REPLACE`), never crashes the reader.
+
+### 2.2 Input validation
+
+- [ ] Every value from the network goes through a core value type (`Nickname`, `RoomName`, message rules) before
+      it is used — see [01-requirements §1](01-requirements.md#1-shared-validation-rules).
+- [ ] The sender nickname always comes from the server-side session, never from client input.
+
+### 2.3 Output safety (terminal injection)
+
+- [ ] Server strips C0/C1 control characters (U+0000–U+001F, U+007F–U+009F) from all user text, so ESC (`\u001B`)
+      sequences can never reach other clients.
+- [ ] CLI client also strips control characters from received text before printing (defence in depth), and only
+      the client itself adds ANSI colour codes.
+
+### 2.4 Known limitations (accepted for Phase 1)
+
+- No TLS: traffic is plaintext → use only on localhost/LAN. (TLS via `SSLServerSocket` is in the PARKING-LOT.)
+- No authentication: nicknames are first-come-first-served and not persistent.
+
+## 3. Phase 2+ — Web application controls
+
+### 3.1 Passwords
+
+- [ ] Hash with BCrypt (cost 12) through Spring Security's `DelegatingPasswordEncoder` (stores `{bcrypt}` prefix,
+      allowing future algorithm upgrades, e.g. Argon2).
+- [ ] Policy: 8–128 chars, no composition rules; reject the username itself as password.
+- [ ] Login errors are identical for unknown user and wrong password; login is rate limited (05-api §3).
+- [ ] Constant work for unknown users (still run a dummy hash) to avoid timing-based user enumeration.
+
+### 3.2 JWT access tokens (ADR-008)
+
+| Setting | Value |
+|---|---|
+| Algorithm | HS256 (symmetric; single issuer = our app). Phase 3 instances share the secret. |
+| Secret | ≥ 256-bit random value from env var `BAATCHEET_JWT_SECRET`; app **fails to start** if missing or too short. Generate with `openssl rand -base64 48`. |
+| Claims | `iss=baatcheet`, `sub=<username>`, `uid=<userId>`, `iat`, `exp`, `jti` |
+| Lifetime | 60 minutes; no refresh tokens in v1 (user logs in again — refresh tokens are in PARKING-LOT) |
+| Validation | Signature, `exp` (≤ 60 s clock skew), `iss`. Implemented with Spring Security OAuth2 Resource Server (Nimbus). |
+| Storage in browser | `sessionStorage` (cleared when tab closes). Accepted XSS trade-off, mitigated by strict CSP and `textContent`-only rendering (§3.5). |
+
+### 3.3 WebSocket authentication
+
+- [ ] `StompAuthInterceptor` (a `ChannelInterceptor` on the inbound channel) validates the JWT in the STOMP
+      `CONNECT` frame and sets the `Principal` on the session. Every later frame uses that Principal.
+- [ ] Browsers cannot set headers on the WebSocket HTTP handshake, which is why the token goes in the STOMP
+      `CONNECT` frame and **not** in a query string (query strings end up in access logs).
+- [ ] Origin check on the handshake: `setAllowedOrigins(<configured list>)`.
+- [ ] Expired token: existing connections keep working until disconnect (documented limitation); reconnect requires
+      a valid token.
+
+### 3.4 Authorization
+
+- [ ] `SubscriptionGuard` (inbound `ChannelInterceptor`): `SUBSCRIBE /topic/rooms/{slug}/**` only for room members;
+      `SEND` only to `/app/**`.
+- [ ] Every service method re-checks membership/ownership (do not trust that the interceptor ran — defence in depth).
+- [ ] Private and DM rooms are invisible to non-members: return 404 rather than 403 where existence itself is
+      sensitive (DMs).
+- [ ] History endpoint checks membership for every page request.
+
+### 3.5 Browser security
+
+- [ ] Render user content with `textContent` / `createTextNode` only — never `innerHTML` with user data.
+- [ ] Response headers (Spring Security + Nginx): `Content-Security-Policy: default-src 'self'; connect-src 'self';
+      img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'`,
+      `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`.
+- [ ] Third-party JS (`@stomp/stompjs`) is **vendored** into `static/vendor/` with a pinned version, not loaded
+      from a CDN (keeps CSP `'self'`-only, no supply-chain surprise at runtime).
+- [ ] CSRF protection disabled for `/api/**` because auth is a bearer header (not cookies) — document this in code.
+- [ ] CORS: allow only configured origins.
+
+### 3.6 Data protection
+
+- [ ] All SQL through JPA/parameterized queries — no string concatenation.
+- [ ] DTOs never contain `passwordHash`; entities are never serialized directly.
+- [ ] Message content, passwords and tokens are never logged at INFO or above; a log filter masks `Authorization`.
+- [ ] Database user for the app has only DML rights on its schema in the `prod` compose profile (Flyway runs with a
+      migration user).
+
+## 4. Secrets and supply chain
+
+- [ ] No secrets in git. `.env` is in `.gitignore`; `.env.example` documents variables with fake values.
+- [ ] Docker images run as a non-root user; base image pinned by major version (`eclipse-temurin:25-jre`).
+- [ ] Dependencies managed by Spring Boot BOM / Maven `dependencyManagement`; run `./mvnw versions:display-dependency-updates`
+      monthly. Optional: OWASP Dependency-Check or GitHub Dependabot in CI.
+- [ ] Phase 3: Nginx terminates TLS with a self-signed/dev certificate (mkcert) to exercise `wss://` locally.
+
+## 5. Security test cases (minimum)
+
+| Test | Phase | Expected |
+|---|---|---|
+| Send 10 MB without newline | 1 | `ERR E_LINE_TOO_LONG`, server memory stable |
+| Send `\u001B[2J` inside a message | 1 | Other clients receive text without the ESC character |
+| Open 25 connections from one IP | 1 | 21st+ rejected with `E_SERVER_FULL` |
+| Flood 100 messages in 1 s | 1, 2 | ~10 accepted, rest `E_RATE_LIMITED` |
+| STOMP CONNECT without/with expired token | 2 | `ERROR` frame, connection closed |
+| Subscribe to a room you are not in | 2 | Subscription rejected, `E_FORBIDDEN` on errors queue |
+| SEND directly to `/topic/rooms/java` | 2 | Rejected |
+| Message `<img src=x onerror=alert(1)>` | 2 | Displayed as literal text |
+| Login with wrong password 6× in a minute | 2 | 6th → 429 |
+| Read DM history of another pair | 2 | 404 |

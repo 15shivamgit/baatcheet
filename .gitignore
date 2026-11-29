@@ -1,0 +1,33 @@
+# Build output
+target/
+*.class
+
+# Maven wrapper downloads (the scripts themselves are committed)
+.mvn/wrapper/maven-wrapper.jar
+
+# IDEs
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.classpath
+.project
+.settings/
+bin/
+out/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs and local runtime data
+logs/
+*.log
+hs_err_pid*.log
+*.jfr
+
+# Secrets (never commit) — see .env.example (Phase 2+)
+.env
+*.pem
+*.key

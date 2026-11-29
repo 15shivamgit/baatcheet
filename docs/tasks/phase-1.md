@@ -1,0 +1,326 @@
+# Phase 1 — Pure-Java TCP Chat Server → `v0.1.0`
+
+**Status:** Ready · **Milestones:** M1–M4 ([08-roadmap](../specs/08-roadmap.md)) · **Estimate:** ~19 working days
+
+## Goal
+
+A TCP chat server and terminal client built with the JDK only (plus SLF4J/Logback and test libraries): nicknames,
+rooms, private messages, robust limits, graceful shutdown, and a stress test proving NFR-01.
+
+## Definition of Done (applies to every task)
+
+- [ ] Code matches the referenced spec sections; if not, the spec was updated **first** (or an ADR added).
+- [ ] Unit tests (and integration tests where listed) written and green: `.\mvnw.cmd verify`.
+- [ ] No compiler warnings in core/protocol; `spotless:apply` run.
+- [ ] Public classes have a one-line Javadoc explaining *why* they exist.
+- [ ] Task checkbox ticked here; commit message references the task (`feat(core): T1.05 in-memory chat service`).
+
+## Progress
+
+| Task | Title | Milestone | Status |
+|---|---|---|---|
+| T1.01 | Bootstrap the multi-module build | M1 | ✅ 2026-11-29 |
+| T1.02 | Core domain types, error model, sanitizer | M2 | ☐ |
+| T1.03 | Protocol: command parser | M2 | ☐ |
+| T1.04 | Protocol: server-line codec | M2 | ☐ |
+| T1.05 | Core: in-memory `ChatService` | M2 | ☐ |
+| T1.10 | Core: token-bucket rate limiter | M2 | ☐ |
+| T1.06 | TCP server: accept loop, config, limits, shutdown | M3 | ☐ |
+| T1.07 | Connection reader: bounded lines, idle timeout, cleanup | M3 | ☐ |
+| T1.08 | Connection writer: outbound queue, slow-consumer policy | M3 | ☐ |
+| T1.09 | Command handler: wire all commands | M3 | ☐ |
+| T1.11 | CLI client | M3 | ☐ |
+| T1.12 | Logging with MDC + `/stats` | M4 | ☐ |
+| T1.13 | Integration tests + architecture rules | M4 | ☐ |
+| T1.14 | Stress test & measurements | M4 | ☐ |
+| T1.15 | Packaging, README, release `v0.1.0` | M4 | ☐ |
+
+Recommended order is the table order (T1.10 is done right after T1.05 because the handler needs it).
+
+---
+
+## T1.01 — Bootstrap the multi-module build
+**Refs:** ADR-001, ADR-002, ADR-014, [02-architecture §2](../specs/02-architecture.md#2-maven-modules), [guides/setup](../guides/setup.md)
+
+**Steps**
+1. Install JDK 25 (see setup guide); `git init`; add `.gitignore` (target/, .idea/, *.iml, .vscode/ except
+   settings you want to share, .env, logs/).
+2. Create the parent `pom.xml` (`groupId dev.baatcheet`, `artifactId baatcheet-parent`, `version 0.1.0-SNAPSHOT`,
+   `packaging pom`) with modules `baatcheet-core`, `baatcheet-protocol`, `baatcheet-tcp-server`, `baatcheet-cli-client`.
+3. Parent `<properties>`: `maven.compiler.release=25`, `project.build.sourceEncoding=UTF-8`, library versions.
+4. `dependencyManagement`: JUnit BOM, AssertJ, Mockito, ArchUnit, SLF4J, Logback.
+5. `pluginManagement`: compiler (`-Xlint:all`, `-Werror` in core/protocol), Surefire, Failsafe, JaCoCo (check rules
+   from 07-testing §6), Spotless (google-java-format), Enforcer (`requireJavaVersion [25,)`, `requireMavenVersion`).
+6. Add the Maven Wrapper (`mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties`, distribution type
+   `only-script`, Maven 3.10.2 + `distributionSha256Sum`).
+7. Each module: `pom.xml`, `src/main/java/dev/baatcheet/<module>/package-info.java`, one trivial test
+   (core/protocol got their ArchUnit dependency rules early instead of a trivial test).
+8. Add `CHANGELOG.md` and a short root `README.md` pointing to `docs/`.
+
+**Acceptance**
+- [x] `.\mvnw.cmd -v` shows Java 25; `.\mvnw.cmd verify` succeeds from a clean clone.
+- [x] Introducing a formatting violation makes `verify` fail.
+
+**Notes (done 2026-11-29):** The overall 70 % coverage gate is currently enforced *per module* (core/protocol 80 %);
+a true aggregate report can be added later with `jacoco:report-aggregate` if needed.
+
+**Java concepts:** Maven lifecycle (`compile → test → package → verify`), BOMs, multi-module reactor.
+
+---
+
+## T1.02 — Core domain types, error model, sanitizer
+**Refs:** [01-requirements §1](../specs/01-requirements.md#1-shared-validation-rules), [03-data-model §2](../specs/03-data-model.md#2-core-value-types-java-sketches), [04-protocol §1.4](../specs/04-protocol.md#14-error-codes-shared-across-all-phases)
+
+**Steps**
+1. `ErrorCode` enum with every code from 04-protocol §1.4 (each with a default message).
+2. `ChatException extends RuntimeException` carrying `ErrorCode`.
+3. Records with validating compact constructors: `Nickname` (+ `key()`), `RoomName` (+ `parse`, `slug()`),
+   `MessageText` (sanitize → trim → 1–2000 code points via `codePointCount`).
+4. `TextSanitizer.strip(String)` removing U+0000–U+001F and U+007F–U+009F.
+5. `MessageType` enum, `ChatMessage` record, sealed `ChatEvent` hierarchy (03-data-model §2).
+
+**Acceptance**
+- [ ] Parameterized tests for every boundary (2/3/20/21 chars, reserved names, uppercase room input, emoji, Hindi text,
+      ESC sequences, 2000 vs 2001 code points).
+- [ ] Core coverage ≥ 90 % for these classes.
+
+**Java concepts:** records, compact constructors, `enum` with fields, sealed interfaces, `Pattern`, Unicode code
+points vs `char`, `Locale.ROOT` for case conversion.
+
+---
+
+## T1.03 — Protocol: command parser
+**Refs:** FR-102…FR-119, [04-protocol §1.2, §1.6](../specs/04-protocol.md#12-client--server)
+
+**Steps**
+1. Sealed `Command` interface with records: `Nick(String)`, `Join(String)`, `Leave(Optional<String>)`,
+   `Say(String)`, `Msg(String to, String text)`, `Me(String)`, `Rooms()`, `Who(Optional<String>)`, `Help()`,
+   `Ping()`, `Stats()`, `Quit(Optional<String>)`.
+2. `CommandParser.parse(String line)` → `Command`, or throws `ChatException(E_UNKNOWN_COMMAND | E_BAD_ARGS)`.
+   Handles case-insensitive names, `//` escape, extra whitespace, rest-of-line arguments.
+3. The parser does **not** validate nicknames/rooms (that is core's job) — it only checks shape.
+
+**Acceptance**
+- [ ] Table-driven tests for every command, every usage error, and `//hello` → `Say("/hello")`.
+- [ ] Empty/blank line → parser returns `Optional.empty()` (ignored by caller).
+
+**Java concepts:** sealed types + records as algebraic data types, `String.split(regex, limit)`, `Optional`.
+
+---
+
+## T1.04 — Protocol: server-line codec
+**Refs:** [04-protocol §1.3](../specs/04-protocol.md#13-server--client)
+
+**Steps**
+1. Sealed `ServerLine` with one record per line type (`Welcome`, `Ok`, `Err`, `Msg`, `Action`, `Pm`, `Joined`,
+   `Left`, `NickChanged`, `RoomsList`, `WhoList`, `Pong`, `Sys`, `Bye`).
+2. `ServerLineCodec.encode(ServerLine) → String` using an exhaustive `switch`.
+3. `ServerLineCodec.decode(String) → Optional<ServerLine>` (used by the CLI client and tests; unknown types →
+   `Optional.empty()`).
+4. Timestamps via `DateTimeFormatter.ISO_INSTANT` with millisecond precision (truncate `Instant` to millis).
+
+**Acceptance**
+- [ ] Round-trip test: `decode(encode(x)).equals(Optional.of(x))` for a sample of every type, including text with spaces.
+- [ ] Encoding output matches the examples in 04-protocol §1.5 exactly.
+
+**Java concepts:** pattern matching `switch` with record deconstruction, exhaustiveness checking, `java.time`.
+
+---
+
+## T1.05 — Core: in-memory `ChatService`
+**Refs:** FR-102…FR-110, FR-113, FR-115, FR-116, NFR-04, [02-architecture §4.2](../specs/02-architecture.md#42-threading-model-the-heart-of-phase-1), [03-data-model §3](../specs/03-data-model.md#3-phase-1--in-memory-structures)
+
+**Steps**
+1. Port `SessionSink` — `boolean deliver(ChatEvent event)` (returns `false` if the session could not accept it) and
+   `void close(String reason)`.
+2. `Session` (core object): id, `SessionSink`, nickname (nullable until registered), joined rooms, active room,
+   rate limiter slot.
+3. `Room`: name, member set guarded by its own lock; `broadcast(ChatEvent)` offers to each member's sink under the lock.
+4. `ChatService` interface + `DefaultChatService` implementing: `register`, `changeNick`, `join`, `leave`, `say`,
+   `action`, `privateMessage`, `listRooms`, `listMembers`, `disconnect(session, reason)`.
+5. `#general` is created at startup and never removed; empty rooms are removed with `computeIfPresent`.
+6. If `deliver` returns `false` for a member during broadcast → schedule that member's disconnect with reason
+   `slow-consumer` (do not disconnect while holding the room lock).
+
+**Acceptance**
+- [ ] Unit tests with recording fake sinks for every FR listed above.
+- [ ] Concurrency tests from 07-testing §4 (nickname race → exactly one winner; join/leave storm → invariants hold;
+      concurrent senders → identical order at all members).
+
+**Java concepts:** `ConcurrentHashMap` atomic ops (`putIfAbsent`, `computeIfAbsent`, `computeIfPresent`), locks,
+`CopyOnWriteArrayList`, `volatile`, happens-before, avoiding calls to foreign code while holding a lock.
+
+---
+
+## T1.10 — Core: token-bucket rate limiter
+**Refs:** [06-security §2.1](../specs/06-security.md#21-resource-limits-all-in-02-architecture-45), FR-106, FR-110
+
+**Steps**
+1. `TokenBucket(capacity, refillPerSecond, Clock)` with `tryConsume()`; refill computed lazily from elapsed nanos.
+2. `ChatService.say/privateMessage/action` call it; empty bucket → `ChatException(E_RATE_LIMITED)`.
+
+**Acceptance**
+- [ ] Tests with a controllable `Clock`: burst of 10 allowed, 11th rejected, 1 token after 200 ms at 5/s.
+
+**Java concepts:** `Clock` injection, `System.nanoTime()` vs wall clock, integer vs floating-point arithmetic.
+
+---
+
+## T1.06 — TCP server: accept loop, config, limits, shutdown
+**Refs:** FR-101, FR-117, [02-architecture §4.5](../specs/02-architecture.md#45-limits-and-timeouts-defaults-all-configurable), ADR-004
+
+**Steps**
+1. `ServerConfig` record loaded from `baatcheet.properties` → external file → system properties → CLI args.
+2. `TcpChatServer.start()`: bind `ServerSocket` (`setReuseAddress(true)`), accept loop on a platform thread.
+3. Max connections via `Semaphore.tryAcquire()`; per-IP counts in `ConcurrentHashMap<InetAddress, AtomicInteger>`.
+   Over limit → write `ERR E_SERVER_FULL …` + `BYE server-full`, close.
+4. For each accepted socket: `socket.setTcpNoDelay(true)`, create `ClientConnection`, start it on virtual threads,
+   send `WELCOME baatcheet 1`.
+5. `stop()` + JVM shutdown hook: close server socket, send `SYS Server is shutting down` + `BYE shutdown` to all,
+   wait up to the grace period, force-close.
+6. `Main` class: parse args, start server, log `Listening on port 5555`.
+
+**Acceptance**
+- [ ] Server starts in < 1 s (NFR-09); `ncat localhost 5555` shows `WELCOME`.
+- [ ] Ctrl+C notifies connected clients (manual + `TcpServerIT`).
+
+**Java concepts:** `ServerSocket`, virtual-thread executors, `Semaphore`, `Runtime.addShutdownHook`, try-with-resources.
+
+---
+
+## T1.07 — Connection reader: bounded lines, idle timeout, cleanup
+**Refs:** FR-113, FR-114, [04-protocol §1.1](../specs/04-protocol.md#11-framing), [06-security §2.1](../specs/06-security.md#21-resource-limits-all-in-02-architecture-45)
+
+**Steps**
+1. `BoundedLineReader(InputStream, maxBytes)`: reads bytes until `\n`, strips trailing `\r`, decodes UTF-8 with
+   `REPLACE`; if the limit is exceeded, discards until the next `\n` and returns a "too long" marker.
+2. Reader loop: `socket.setSoTimeout(idleTimeout)`; read line → parse → `CommandHandler.handle` → repeat.
+   `SocketTimeoutException` → `ERR E_IDLE_TIMEOUT`, close with reason `idle-timeout`. EOF/`IOException` → reason
+   `connection-lost`.
+3. `ClientConnection.close(reason)`: idempotent via `AtomicBoolean`; calls `chatService.disconnect`, stops writer,
+   closes socket, releases semaphore/IP count. Always called from `finally`.
+
+**Acceptance**
+- [ ] Unit tests for `BoundedLineReader` (07-testing §3).
+- [ ] Integration: client sending 10 MB without newline gets `E_LINE_TOO_LONG` and server heap stays flat.
+
+**Java concepts:** byte streams vs character streams, `CharsetDecoder`, socket timeouts, idempotent cleanup.
+
+---
+
+## T1.08 — Connection writer: outbound queue, slow-consumer policy
+**Refs:** ADR-005, [02-architecture §4.2](../specs/02-architecture.md#42-threading-model-the-heart-of-phase-1)
+
+**Steps**
+1. `ClientConnection` implements `SessionSink`: `deliver(event)` encodes to a line and `offer()`s into an
+   `ArrayBlockingQueue<String>`; returns the `offer` result.
+2. Writer virtual thread: `take()` → write to a `BufferedWriter` (UTF-8); `flush()` only when the queue is empty
+   (batching). Stops on a poison-pill line or interruption.
+3. Direct responses to the client (`OK`, `ERR`, `WHO` …) also go through the same queue to keep ordering.
+4. When `deliver` fails, ChatService triggers disconnect with `slow-consumer` (T1.05 step 6); best-effort
+   `ERR E_SLOW_CONSUMER` is written directly before closing.
+
+**Acceptance**
+- [ ] Integration test: capacity 5, a client that never reads, 1,000 room messages → that client is disconnected,
+      other members still receive everything promptly.
+
+**Java concepts:** producer/consumer with `BlockingQueue`, poison pill, buffered I/O, thread interruption.
+
+---
+
+## T1.09 — Command handler: wire all commands
+**Refs:** FR-102…FR-115, [04-protocol §1.2](../specs/04-protocol.md#12-client--server)
+
+**Steps**
+1. `CommandHandler.handle(Session, Command)` with an exhaustive `switch` over `Command`.
+2. Enforce "registered first" (only `Nick`, `Help`, `Ping`, `Quit` allowed before) → `E_NOT_REGISTERED`.
+3. Map `ChatException` to `ERR <code> <message>`; any other exception → `ERR E_INTERNAL …` and log with stack trace.
+4. Implement `/help` text from the table in 04-protocol §1.2.
+
+**Acceptance**
+- [ ] Unit tests with a fake `ChatService` for permission rules and error mapping.
+- [ ] The example session in 04-protocol §1.5 can be reproduced manually with two clients.
+
+**Java concepts:** exhaustive pattern matching, exception translation at boundaries.
+
+---
+
+## T1.11 — CLI client
+**Refs:** FR-114, FR-118, [06-security §2.3](../specs/06-security.md#23-output-safety-terminal-injection)
+
+**Steps**
+1. `CliClient --host=localhost --port=5555 [--nick=alice]`; if `--nick` is given, send `/nick` automatically.
+2. Two virtual threads: stdin → socket; socket → `ServerLineCodec.decode` → `Renderer` → stdout.
+3. `Renderer`: `[10:15] #java <alice> hello`, PMs in magenta, errors in red, system lines dimmed. Disable colours
+   with `--no-color` or when `System.console() == null`.
+4. Sanitize received text before printing; send `/ping` every 60 s; on `BYE` or EOF print a message and exit 0.
+
+**Acceptance**
+- [ ] Manual: 3 terminals chatting; colours readable in Windows Terminal; `--no-color` works.
+
+**Java concepts:** `Scanner`/`BufferedReader` on `System.in`, ANSI escape codes, `ScheduledExecutorService`.
+
+---
+
+## T1.12 — Logging with MDC + `/stats`
+**Refs:** NFR-07, FR-119
+
+**Steps**
+1. `logback.xml` in tcp-server: console pattern with `%X{session} %X{user}`; rolling file appender in `logs/`.
+2. Set MDC at the start of each reader loop iteration (virtual threads → MDC is per thread, which is per connection).
+3. `ServerStats` with `LongAdder`s (connections, messages) and a 60-slot ring buffer for msg/s; `/stats` command.
+
+**Acceptance**
+- [ ] Log lines show session id and nickname; no message content at INFO.
+
+---
+
+## T1.13 — Integration tests + architecture rules
+**Refs:** [07-testing §3–4](../specs/07-testing-strategy.md), all Phase 1 Gherkin scenarios, NFR-06
+
+**Steps**
+1. `TestClient` helper (socket + `expectLine(prefix, Duration)` + `send(line)`).
+2. `TcpServerIT`: one test per Gherkin scenario in 01-requirements §2, plus idle timeout, server full, shutdown.
+3. ArchUnit test in each module: core/protocol import no `org.springframework..`, `jakarta..`, `java.net..`
+   (core is transport-agnostic).
+
+**Acceptance**
+- [ ] `.\mvnw.cmd verify` green; coverage gates pass.
+
+---
+
+## T1.14 — Stress test & measurements
+**Refs:** NFR-01, NFR-03, NFR-04, [07-testing §5 LT-1](../specs/07-testing-strategy.md#5-performance-and-load-tests)
+
+**Steps**
+1. `StressClient` (test scope or separate `main`): N clients on virtual threads, R rooms, M msg/s each, embedding
+   send time; receivers record latency into an `HdrHistogram`-style array (or simple sorted list).
+2. Run with the server at `-Xmx512m`; capture p50/p95/p99, heap (JDK Mission Control or `jcmd <pid> GC.heap_info`).
+3. Write `docs/reports/2026-xx-xx-phase1-stress.md` with hardware, settings and results.
+
+**Acceptance**
+- [ ] Report committed; NFR-01 and NFR-03 met, or gap explained with a follow-up task.
+
+**Java concepts:** JVM memory flags, GC basics, `jcmd`, JFR (`-XX:StartFlightRecording`).
+
+---
+
+## T1.15 — Packaging, README, release `v0.1.0`
+**Refs:** [08-roadmap §4–5](../specs/08-roadmap.md#4-release-versioning)
+
+**Steps**
+1. Maven Shade plugin → `baatcheet-tcp-server-0.1.0.jar` and `baatcheet-cli-client-0.1.0.jar` runnable with `java -jar`.
+2. Root README: what it is, how to run (2 commands), protocol summary, link to docs, screenshot.
+3. `CHANGELOG.md` entry; bump version to `0.1.0`; tag `v0.1.0`; then bump to `0.2.0-SNAPSHOT`.
+4. Phase gate checklist (08-roadmap §5) + retrospective below.
+
+**Acceptance**
+- [ ] From a clean clone: `.\mvnw.cmd package` then `java -jar …server.jar` and `java -jar …client.jar --nick=alice` work.
+
+---
+
+## Retrospective (fill in at the end of the phase)
+
+- Went well:
+- To change:
+- Estimate vs actual:

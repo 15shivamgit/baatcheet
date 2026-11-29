@@ -1,0 +1,140 @@
+# 05 — REST API (Phase 2–3)
+
+**Status:** Draft v1 · **Last updated:** 2026-11-29
+
+## 1. Conventions
+
+| Topic | Rule |
+|---|---|
+| Base path | `/api/v1` |
+| Format | JSON (`application/json`), UTF-8, `camelCase` fields |
+| Auth | `Authorization: Bearer <jwt>` on every endpoint except `/auth/register`, `/auth/login`, `/actuator/health/**` |
+| Timestamps | ISO-8601 UTC strings (`2026-11-29T10:15:30.120Z`) |
+| IDs in URLs | Public identifiers: room `slug`, `username`, numeric message `id` |
+| Errors | **RFC 9457 Problem Details** (`application/problem+json`) with an extra `code` field from the shared error-code list ([04-protocol §1.4](04-protocol.md#14-error-codes-shared-across-all-phases)) |
+| Validation | Jakarta Bean Validation on request records; failures → 400 with `errors[]` |
+| Pagination | Keyset (cursor) pagination on message ids; never `OFFSET` for messages |
+| Documentation | springdoc-openapi generates `/v3/api-docs` and Swagger UI at `/swagger-ui.html` (dev profile only) |
+
+### Error example
+
+```json
+HTTP/1.1 409 Conflict
+Content-Type: application/problem+json
+
+{
+  "type": "https://baatcheet.dev/errors/E_NICK_TAKEN",
+  "title": "Username already taken",
+  "status": 409,
+  "detail": "Username 'alice' is already in use",
+  "instance": "/api/v1/auth/register",
+  "code": "E_NICK_TAKEN"
+}
+```
+
+### Error code → HTTP status
+
+| Code | Status |
+|---|---|
+| `E_BAD_ARGS`, `E_NICK_INVALID`, `E_ROOM_INVALID`, `E_MESSAGE_INVALID` | 400 |
+| `E_UNAUTHORIZED` | 401 |
+| `E_FORBIDDEN`, `E_NOT_IN_ROOM` | 403 |
+| `E_ROOM_NOT_FOUND`, `E_NO_SUCH_USER` | 404 |
+| `E_NICK_TAKEN`, room slug taken (`E_ROOM_EXISTS`) | 409 |
+| `E_RATE_LIMITED` | 429 (+ `Retry-After` header) |
+| `E_INTERNAL` | 500 |
+
+## 2. Endpoints
+
+### 2.1 Auth
+
+| Method & path | Request | Response | FR |
+|---|---|---|---|
+| `POST /api/v1/auth/register` | `{ "username": "alice", "password": "…", "displayName": "Alice" }` | `201` `UserDto`, `Location: /api/v1/users/alice` | FR-201 |
+| `POST /api/v1/auth/login` | `{ "username": "alice", "password": "…" }` | `200` `{ "accessToken": "eyJ…", "tokenType": "Bearer", "expiresIn": 3600, "user": UserDto }` | FR-202 |
+| `GET /api/v1/users/me` | — | `200` `UserDto` | FR-203 |
+| `GET /api/v1/users/{username}` | — | `200` `UserDto` (public fields only) | FR-209 |
+
+Login failure always returns `401 E_UNAUTHORIZED` with the same message for unknown user and wrong password
+(prevents username enumeration).
+
+```jsonc
+// UserDto
+{ "username": "alice", "displayName": "Alice", "createdAt": "…", "online": true, "lastSeenAt": null }   // online/lastSeenAt: Phase 3
+```
+
+### 2.2 Rooms
+
+| Method & path | Request / query | Response | FR |
+|---|---|---|---|
+| `GET /api/v1/rooms?scope=joined` | `scope` = `joined` (default) or `public` | `200` `RoomDto[]` | FR-205 |
+| `POST /api/v1/rooms` | `{ "slug": "java", "name": "Java", "description": "…", "type": "PUBLIC" }` | `201` `RoomDto` | FR-204 |
+| `GET /api/v1/rooms/{slug}` | — | `200` `RoomDto` (403 if private and not a member) | FR-205 |
+| `PUT /api/v1/rooms/{slug}/members/me` | — | `204` (idempotent join; 403 for private rooms) | FR-206 |
+| `DELETE /api/v1/rooms/{slug}/members/me` | — | `204` (owner leaving transfers ownership to the oldest member; last member leaving keeps the room) | FR-206 |
+| `GET /api/v1/rooms/{slug}/members` | — | `200` `MemberDto[]` | FR-211 |
+| `PUT /api/v1/rooms/{slug}/members/{username}` | — | `204` owner adds member to private room | FR-214 |
+| `DELETE /api/v1/rooms/{slug}/members/{username}` | — | `204` owner removes member | FR-214 |
+
+```jsonc
+// RoomDto
+{
+  "slug": "java", "name": "Java", "description": "All things JVM", "type": "PUBLIC",
+  "memberCount": 12, "joined": true, "role": "MEMBER",
+  "unreadCount": 3,                 // Phase 3 (FR-303), 0 before that
+  "lastMessage": { "id": 2001, "sender": "bob", "preview": "see you", "createdAt": "…" }
+}
+// MemberDto
+{ "username": "bob", "displayName": "Bob", "role": "OWNER", "joinedAt": "…", "online": true }
+```
+
+### 2.3 Messages (history)
+
+| Method & path | Query | Response | FR |
+|---|---|---|---|
+| `GET /api/v1/rooms/{slug}/messages` | `before=<id>` (older page) **or** `after=<id>` (gap fill), `limit` 1–100 (default 50) | `200` `MessagePage` | FR-208 |
+| `PATCH /api/v1/messages/{id}` | `{ "content": "…" }` | `200` `MessageDto` (REST alternative to the STOMP edit) | FR-305 |
+| `DELETE /api/v1/messages/{id}` | — | `204` | FR-305 |
+
+```jsonc
+// MessagePage — items newest-first for "before", oldest-first for "after"
+{
+  "items": [
+    { "id": 2001, "room": "java", "sender": "bob", "type": "TEXT", "content": "see you",
+      "createdAt": "…", "editedAt": null, "deleted": false }
+  ],
+  "nextCursor": 1951        // pass as before= (or after=) to get the next page; null when no more
+}
+```
+
+### 2.4 Direct messages
+
+| Method & path | Response | FR |
+|---|---|---|
+| `PUT /api/v1/dm/{username}` | `200` `RoomDto` of the `DIRECT` room (created if missing; idempotent) | FR-209 |
+| `GET /api/v1/dm` | `200` `RoomDto[]` of the user's DM rooms, with `name` = the other user's display name | FR-209 |
+
+DM history uses the normal messages endpoint with the DM room's slug.
+
+### 2.5 Read markers (Phase 3)
+
+| Method & path | Request | Response | FR |
+|---|---|---|---|
+| `PUT /api/v1/rooms/{slug}/read` | `{ "lastReadMessageId": 2001 }` | `204` (marker only moves forward) | FR-303 |
+
+### 2.6 Operations
+
+| Path | Purpose | Exposure |
+|---|---|---|
+| `/actuator/health/liveness`, `/actuator/health/readiness` | Container health checks | public (no details) |
+| `/actuator/prometheus` | Metrics scrape | internal network only (blocked in Nginx) |
+| `/actuator/info` | Version / git info | authenticated |
+
+## 3. Rate limits
+
+| Scope | Limit | Response |
+|---|---|---|
+| `POST /auth/login` per IP + username | 5 / minute | 429 `E_RATE_LIMITED`, `Retry-After` |
+| `POST /auth/register` per IP | 10 / hour | 429 |
+| Chat messages per user (STOMP) | 5 / s, burst 10 | `ErrorEvent` on `/user/queue/errors` |
+| Other REST per user | 60 / minute | 429 |
