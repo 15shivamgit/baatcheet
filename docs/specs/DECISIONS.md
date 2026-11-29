@@ -21,6 +21,7 @@ to change a decision, add a new ADR that *supersedes* the old one and update the
 | ADR-014 | SLF4J + Logback for logging | Accepted | 2026-11-29 |
 | ADR-015 | The accept loop only accepts; admission runs on virtual threads | Accepted | 2026-11-29 |
 | ADR-016 | Spring Boot via BOM import in `baatcheet-web` (not the starter parent) | Accepted | 2026-11-29 |
+| ADR-017 | JPA entities reference other aggregates by id; idempotent insert in SQL | Accepted | 2026-11-29 |
 
 Template for new ADRs:
 
@@ -274,3 +275,24 @@ Versions managed directly by the parent win over the imported BOM — so the par
 families**. Learned on day one: managing only `logback-classic` (1.6.8) let the BOM pick `logback-core` 1.6.6 and the
 app failed with `NoSuchMethodError`; the parent now manages both. The web module also needs Failsafe's
 `classesDirectory` set (the repackaged jar hides classes under `BOOT-INF/classes`).
+
+## ADR-017: JPA entities reference other aggregates by id; idempotent insert in SQL
+**Status:** Accepted · **Date:** 2026-11-29
+
+**Context:** T2.02 maps users, rooms, memberships and messages. The data-model draft suggested lazy JPA
+associations with fetch joins. With `open-in-view=false`, lazy associations cause `LazyInitializationException`
+outside transactions, and every list endpoint risks N+1 queries unless each query is tuned. The message insert must
+also be idempotent per `(sender_id, client_msg_id)` (FR-210), which JPA cannot express portably.
+
+**Options considered:** lazy `@ManyToOne`/`@OneToMany` associations + fetch joins/entity graphs · **plain id
+columns (`Long roomId`, `Long senderId`, embedded `(roomId, userId)` key) and explicit queries** · Spring Data JDBC
+instead of JPA (simpler model, but ADR-009 chose JPA as a learning goal).
+
+**Decision:** Entities hold ids of other aggregates, not object references (the DDD "reference other aggregates by
+identity" rule). Queries that need data from several tables are written explicitly (JPQL `exists`/joins or DTO
+projections). Messages are inserted by `MessageWriter` with `INSERT … ON CONFLICT (sender_id, client_msg_id) DO
+NOTHING RETURNING id, created_at` via `JdbcClient`, and read through JPA; `MessageEntity` is `@Immutable` until edits
+arrive (FR-305).
+
+**Consequences:** No lazy-loading surprises, no hidden N+1, each query states what it loads. Joins are spelled out
+where needed (a little more code). Referential integrity stays in the database (foreign keys, `ON DELETE CASCADE`).

@@ -11,25 +11,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
-import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * T2.01 — the application starts against a real PostgreSQL 18 (Testcontainers) and reports healthy.
- * Skipped where no Docker is available (e.g. Windows CI runners, which cannot run Linux
- * containers); Linux CI and local runs with Docker Desktop execute it.
+ * Skipped where no Docker is available, and on Windows CI runners, which have Docker but cannot run
+ * Linux containers; Linux CI and local runs with Docker Desktop execute it.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(TestcontainersConfiguration.class)
 @Testcontainers(disabledWithoutDocker = true)
-// Windows CI runners have Docker, but only for Windows containers (postgres:18 is a Linux image).
 @DisabledIfEnvironmentVariable(named = "BAATCHEET_SKIP_LINUX_CONTAINERS", matches = "true")
 class WebApplicationIT {
-
-  @Container @ServiceConnection
-  static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18");
 
   private final HttpClient http = HttpClient.newHttpClient();
 

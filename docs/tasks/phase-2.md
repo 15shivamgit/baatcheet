@@ -36,7 +36,7 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 | Task | Title | Milestone | Status |
 |---|---|---|---|
 | T2.01 | `baatcheet-web` module + Postgres via Docker Compose | M5 | ✅ 2026-11-29 |
-| T2.02 | Flyway schema, JPA entities, repositories | M5 | ☐ |
+| T2.02 | Flyway schema, JPA entities, repositories | M5 | ✅ 2026-11-29 |
 | T2.03 | Auth: register, login, JWT, security filter chain | M5 | ☐ |
 | T2.04 | Rooms REST API | M5 | ☐ |
 | T2.05 | WebSocket + STOMP configuration | M6 | ☐ |
@@ -83,6 +83,17 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 - `V1__init.sql` exactly as specified; entities `UserEntity`, `RoomEntity`, `RoomMemberEntity` (`@EmbeddedId`),
   `MessageEntity`; Spring Data repositories; keyset history query; idempotent insert.
 - **Accept:** `@DataJpaTest` + Testcontainers tests for pagination boundaries, unique constraints, `ON CONFLICT`.
+  ✅ *(`PersistenceIT`: 13 tests on PostgreSQL 18 — schema + `#general`, case-insensitive username uniqueness,
+  slug uniqueness, joined-room query, membership key, `ON DELETE CASCADE`, three keyset pages + empty page, gap fill,
+  idempotent insert, per-sender client ids, system messages, 2000-emoji vs 2001-char content check.)*
+
+**Notes (done 2026-11-29):**
+- ADR-017: entities reference other aggregates **by id**, no JPA associations; `MessageWriter` does the idempotent
+  insert with `JdbcClient`; `MessageEntity` is `@Immutable`.
+- Keyset pagination via derived Spring Data queries with `Limit` (no nullable-parameter SQL needed).
+- `WebApplicationIT` boots the full app with `ddl-auto=validate`: entity mappings match the Flyway schema.
+- Shared `TestcontainersConfiguration` (`@ServiceConnection` bean) so test classes share one PostgreSQL container.
+- The database `char_length` check counts code points, matching `MessageText` (an emoji is one character).
 
 ## T2.03 — Auth: register, login, JWT, security filter chain
 **Refs:** FR-201…FR-203, ADR-008, [05-api §2.1](../specs/05-api.md#21-auth), [06-security §3.1–3.2](../specs/06-security.md#31-passwords)

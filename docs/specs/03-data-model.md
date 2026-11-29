@@ -213,7 +213,13 @@ GROUP BY rm.room_id;
 ### JPA mapping notes
 
 - Use `@GeneratedValue(strategy = GenerationType.IDENTITY)` (matches `GENERATED ALWAYS AS IDENTITY`).
-- All associations `fetch = LAZY`; use explicit fetch joins or DTO projections for list endpoints (avoid N+1).
+- **No JPA associations** (ADR-017): entities hold ids (`roomId`, `senderId`, `createdBy`; `room_members` uses an
+  embedded record key `RoomMemberId(roomId, userId)`). Cross-table reads are explicit JPQL or DTO projections.
+- Messages are written by `MessageWriter` (`INSERT … ON CONFLICT … RETURNING` via `JdbcClient`) and read through
+  JPA; `MessageEntity` is `@Immutable`. History uses derived keyset queries with Spring Data `Limit`
+  (`findByRoomIdAndIdLessThanOrderByIdDesc`, …) instead of the nullable-parameter SQL sketched above.
+- `created_at` values are set by the application (from a `Clock`) for JPA inserts and by the database default for
+  `MessageWriter` inserts.
 - `spring.jpa.open-in-view=false`; transactions live in services (`@Transactional`), never in controllers.
 - `spring.jpa.hibernate.ddl-auto=validate` — Flyway owns the schema, Hibernate only checks it.
 - Map enums with `@Enumerated(EnumType.STRING)`.

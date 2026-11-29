@@ -13,6 +13,9 @@ Phase 2 (Spring Boot web chat) — see [docs/tasks/phase-2.md](docs/tasks/phase-
 - GitHub release page for v0.1.0 with the runnable jars and SHA-256 checksums.
 - T2.01: `baatcheet-web` Spring Boot 4.2 module (BOM import, ADR-016), `compose.yaml` with PostgreSQL 18
   for the `dev` profile, actuator health/liveness/readiness, Testcontainers integration test.
+- T2.02: Flyway `V1__init.sql` (users, rooms, room_members, messages), JPA entities that reference
+  each other by id (ADR-017), Spring Data repositories with keyset pagination, idempotent message
+  insert (`ON CONFLICT … RETURNING`), 13 persistence tests on PostgreSQL 18.
 
 ## [0.1.0] - 2026-11-29
 
