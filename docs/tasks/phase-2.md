@@ -43,7 +43,7 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 | T2.06 | STOMP CONNECT authentication | M6 | ✅ 2026-11-29 |
 | T2.07 | Subscription / destination authorization | M6 | ✅ 2026-11-29 |
 | T2.08 | Messaging: persist-then-publish, acks, system events | M6 | ✅ 2026-11-29 |
-| T2.09 | Direct messages | M6 | ☐ |
+| T2.09 | Direct messages | M6 | ✅ 2026-11-29 |
 | T2.10 | Message history API (keyset pagination) | M6 | ☐ |
 | T2.11 | Web UI | M6 | ☐ |
 | T2.12 | Error handling (Problem Details + STOMP errors) | M7 | ☐ |
@@ -212,6 +212,32 @@ real-time endpoint.
 - `PUT /api/v1/dm/{username}` get-or-create; `@MessageMapping("/dm/{username}/messages")`; deliver with
   `convertAndSendToUser(username, "/queue/dm", envelope)` to both participants.
 - **Accept:** third user cannot read DM history (404) nor receive DM events.
+  ✅ *(`DmIT`, 6 tests; DM history endpoint itself arrives in T2.10 and reuses the same 404 rule.)*
+
+**Notes (2026-11-29):**
+- `DmService.open`: slug `dm-<min id>-<max id>`; room and both memberships written with
+  `INSERT … ON CONFLICT DO NOTHING` (`RoomWriter`), so 16 simultaneous opens from both sides give one room
+  with two members. Unknown user → `404 E_NO_SUCH_USER`, yourself → `400 E_BAD_ARGS`.
+- A DM keeps exactly its two members: leaving → `403 E_FORBIDDEN` (adding was already owner-only and DMs have
+  no owner). Third users get 404 on every room endpoint, `E_ROOM_NOT_FOUND` when sending, `E_FORBIDDEN` when
+  subscribing to the DM topic.
+- Delivery: `MessageStored.directRecipients` (both usernames) → `EventPublisher.toDirect` → each user's
+  `/user/queue/dm`, every open tab. `/app/dm/{username}/messages` opens the DM and stores the message in one
+  transaction, so an invalid first message creates nothing. Sending by slug (`/app/rooms/dm-…/messages`) is
+  routed the same way.
+- **Bug found (Spring 7.1.0):** with `setPreserveReceiveOrder(true)`, `UserDestinationMessageHandler` sends the
+  same message object to each of a user's sessions through per-session ordered templates; the second send fails
+  with "Expected mutable SimpMessageHeaderAccessor" and that tab gets nothing. Seen with a user in two tabs. Not
+  found in Spring's issue search. Workaround: `SessionMessaging` sends to `/user/...` one session at a time (a
+  session-id header resolves to a single target). `SubscriptionGuard` errors now go only to the refused session,
+  which is also more precise. Revisit when upgrading Spring.
+- **Latent T2.04 bug fixed:** `addMembership` used "save, catch the unique violation, carry on". In PostgreSQL
+  the error aborts the transaction and Spring marks it rollback-only, so two simultaneous joins could answer
+  500 (`UnexpectedRollbackException`). Reproduced with the new `RoomIT.concurrentJoins` (16 parallel joins)
+  against the old code; fixed with `RoomWriter.addMember` (`ON CONFLICT`).
+- Test plumbing: `StompTestClient` shared by `MessagingIT` and `DmIT`.
+- Known gap: `GET /api/v1/rooms/{dm-slug}` still returns the stored name (the slug); `GET /api/v1/dm` and
+  `PUT /api/v1/dm/{user}` return the peer's name. To revisit with the UI (T2.11).
 
 ## T2.10 — Message history API
 **Refs:** FR-208, [05-api §2.3](../specs/05-api.md#23-messages-history)

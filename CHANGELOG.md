@@ -28,6 +28,15 @@ Phase 2 (Spring Boot web chat) — see [docs/tasks/phase-2.md](docs/tasks/phase-
   broadcasts `message.created` to the room only after the transaction commits, and acks the sender on
   `/user/queue/acks`; `member.joined` / `member.left` events; per-sender ordering; errors carry the
   `clientMsgId`; 9 end-to-end tests.
+- T2.09: direct messages — `PUT /api/v1/dm/{username}` (idempotent get-or-create, safe under
+  concurrency), `GET /api/v1/dm`, `SEND /app/dm/{username}/messages`; DM events on `/user/queue/dm` to
+  every tab of both participants; DMs are invisible to third users; 6 end-to-end tests.
+
+### Fixed
+- Two simultaneous joins of the same room could fail with HTTP 500 (unique violation aborted the
+  PostgreSQL transaction); memberships are now inserted with `ON CONFLICT DO NOTHING`.
+- Messages to a user's `/user/...` queues now reach every open session, not just the first one
+  (work-around for a Spring 7.1 issue with ordered inbound handling).
 
 ## [0.1.0] - 2026-11-29
 

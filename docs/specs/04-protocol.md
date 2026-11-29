@@ -167,7 +167,7 @@ User prefix `/user`.
 | Destination | Payload | Effect | FR |
 |---|---|---|---|
 | `/app/rooms/{slug}/messages` | `SendMessage` | Persist + broadcast `message.created`; ack to sender | FR-207, 208, 210 |
-| `/app/dm/{username}/messages` | `SendMessage` | Get-or-create DM room, then as above | FR-209 |
+| `/app/dm/{username}/messages` | `SendMessage` | Get-or-create DM room, then as above; the event goes to both participants' `/user/queue/dm` (all their sessions). A refused message creates no DM. `/app/rooms/{dm-slug}/messages` works too. | FR-209 |
 | `/app/rooms/{slug}/typing` | `{ "typing": true }` | Broadcast `typing` (not persisted) | FR-301 |
 | `/app/rooms/{slug}/read` | `{ "lastReadMessageId": 2001 }` | Update read marker; `read.updated` to the user's other sessions | FR-303 |
 | `/app/messages/{id}/edit` | `{ "content": "fixed text" }` | Edit own message (≤ 15 min) | FR-305 |
@@ -182,7 +182,7 @@ User prefix `/user`.
 | `/topic/presence` | `presence.online` / `presence.offline` | Any authenticated user |
 | `/user/queue/dm` | `message.*` events of the user's DM rooms | Own queue only (Spring resolves per user) |
 | `/user/queue/acks` | `MessageAck` | Own queue only |
-| `/user/queue/errors` | `ErrorEvent` | Own queue only |
+| `/user/queue/errors` | `ErrorEvent` (only to the session whose frame was refused) | Own queue only |
 | `/user/queue/notifications` | `read.updated`, membership changes (added to private room) | Own queue only |
 
 Clients may **not** SEND to `/topic/**` or `/queue/**` directly — rejected with `E_FORBIDDEN`.

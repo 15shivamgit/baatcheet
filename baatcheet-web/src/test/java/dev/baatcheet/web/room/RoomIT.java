@@ -12,6 +12,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import dev.baatcheet.web.TestUsers;
 import dev.baatcheet.web.TestcontainersConfiguration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -154,6 +160,33 @@ class RoomIT {
           .andExpect(jsonPath("$[?(@.slug=='general')].type").value("PUBLIC"));
       as(carol, get("/api/v1/rooms?scope=joined"))
           .andExpect(jsonPath("$[*].slug", not(hasItem(slug))));
+    }
+
+    @Test
+    @DisplayName("Concurrent joins of the same user all succeed (no 500 from a unique violation)")
+    void concurrentJoins() throws Exception {
+      String slug = newSlug("race-");
+      create(alice, slug, "PUBLIC");
+      int requests = 16;
+      CountDownLatch start = new CountDownLatch(1);
+      try (ExecutorService pool = Executors.newFixedThreadPool(requests)) {
+        List<Future<Integer>> statuses = new ArrayList<>();
+        for (int i = 0; i < requests; i++) {
+          statuses.add(
+              pool.submit(() -> {
+                start.await();
+                return as(bob, put("/api/v1/rooms/" + slug + "/members/me"))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus();
+              }));
+        }
+        start.countDown();
+        for (Future<Integer> status : statuses) {
+          org.assertj.core.api.Assertions.assertThat(status.get()).isEqualTo(204);
+        }
+      }
+      as(bob, get("/api/v1/rooms/" + slug)).andExpect(jsonPath("$.memberCount").value(2));
     }
 
     @Test

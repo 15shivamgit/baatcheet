@@ -8,12 +8,14 @@ import dev.baatcheet.core.error.ErrorCode;
 import dev.baatcheet.web.common.Timestamps;
 import dev.baatcheet.web.persistence.MemberCount;
 import dev.baatcheet.web.persistence.MemberRole;
+import dev.baatcheet.web.persistence.MemberRow;
 import dev.baatcheet.web.persistence.RoomEntity;
 import dev.baatcheet.web.persistence.RoomMemberEntity;
 import dev.baatcheet.web.persistence.RoomMemberId;
 import dev.baatcheet.web.persistence.RoomMemberRepository;
 import dev.baatcheet.web.persistence.RoomRepository;
 import dev.baatcheet.web.persistence.RoomType;
+import dev.baatcheet.web.persistence.RoomWriter;
 import dev.baatcheet.web.persistence.UserEntity;
 import dev.baatcheet.web.persistence.UserRepository;
 import java.time.Clock;
@@ -51,6 +53,7 @@ public class RoomService {
 
   private final RoomRepository rooms;
   private final RoomMemberRepository members;
+  private final RoomWriter writer;
   private final UserRepository users;
   private final ApplicationEventPublisher events;
   private final Clock clock;
@@ -58,11 +61,13 @@ public class RoomService {
   public RoomService(
       RoomRepository rooms,
       RoomMemberRepository members,
+      RoomWriter writer,
       UserRepository users,
       ApplicationEventPublisher events,
       Clock clock) {
     this.rooms = rooms;
     this.members = members;
+    this.writer = writer;
     this.users = users;
     this.events = events;
     this.clock = clock;
@@ -157,7 +162,13 @@ public class RoomService {
     if (!members.isMember(room.getId(), userId)) {
       throw new ChatException(ErrorCode.E_NOT_IN_ROOM, "Join " + room.getSlug() + " first");
     }
-    return new RoomRef(room.getId(), room.getSlug());
+    return new RoomRef(room.getId(), room.getSlug(), room.getType() == RoomType.DIRECT);
+  }
+
+  /** T2.09: usernames of a room's members (the two participants of a DM). */
+  @Transactional(readOnly = true)
+  public List<String> memberNames(RoomRef room) {
+    return members.findMemberRows(room.id()).stream().map(MemberRow::username).toList();
   }
 
   /** FR-206: joins a public room. Idempotent. Private rooms need the owner (FR-214). */
@@ -174,10 +185,16 @@ public class RoomService {
     }
   }
 
-  /** FR-206: leaves a room. Idempotent; transfers ownership if the owner leaves. */
+  /**
+   * FR-206: leaves a room. Idempotent; transfers ownership if the owner leaves. A DM always keeps
+   * both participants ({@code E_FORBIDDEN}).
+   */
   @Transactional
   public void leave(long userId, String slug) {
     RoomEntity room = visibleRoom(userId, slug);
+    if (room.getType() == RoomType.DIRECT) {
+      throw new ChatException(ErrorCode.E_FORBIDDEN, "Direct conversations cannot be left");
+    }
     if (removeMembership(room, userId)) {
       publish(room, user(userId), MembershipChanged.Change.LEFT);
     }
@@ -246,13 +263,7 @@ public class RoomService {
 
   /** Adds a membership; false if a concurrent request added it first (same outcome). */
   private boolean addMembership(RoomEntity room, long userId) {
-    try {
-      members.saveAndFlush(
-          new RoomMemberEntity(room.getId(), userId, MemberRole.MEMBER, Timestamps.now(clock)));
-      return true;
-    } catch (DataIntegrityViolationException alreadyMember) {
-      return false;
-    }
+    return writer.addMember(room.getId(), userId, MemberRole.MEMBER, Timestamps.now(clock));
   }
 
   /** Removes a membership; false if there was none. */

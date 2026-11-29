@@ -35,9 +35,13 @@ public class RealtimeDispatcher {
     var data =
         new RealtimeEvent.MessageCreated(
             m.id(), m.sender(), m.type().name(), m.content(), m.createdAt());
-    publisher.toRoom(
-        m.slug(),
-        RealtimeEvent.of(MESSAGE_CREATED, instance.value(), m.slug(), m.createdAt(), data));
+    RealtimeEvent event =
+        RealtimeEvent.of(MESSAGE_CREATED, instance.value(), m.slug(), m.createdAt(), data);
+    if (m.direct()) {
+      m.directRecipients().forEach(username -> publisher.toDirect(username, event));
+    } else {
+      publisher.toRoom(m.slug(), event);
+    }
   }
 
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

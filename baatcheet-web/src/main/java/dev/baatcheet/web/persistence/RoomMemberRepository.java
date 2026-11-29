@@ -42,6 +42,16 @@ public interface RoomMemberRepository extends JpaRepository<RoomMemberEntity, Ro
       """)
   List<MemberRow> findMemberRows(@Param("roomId") long roomId);
 
+  /** Members of the given rooms other than {@code userId}: DM peers in one query (FR-209). */
+  @Query(
+      """
+      select new dev.baatcheet.web.persistence.MemberPeer(m.id.roomId, u.username, u.displayName)
+      from RoomMemberEntity m join UserEntity u on u.id = m.id.userId
+      where m.id.roomId in :roomIds and m.id.userId <> :userId
+      """)
+  List<MemberPeer> findPeers(
+      @Param("roomIds") Collection<Long> roomIds, @Param("userId") long userId);
+
   /** The longest-standing member: the next owner when the owner leaves. */
   Optional<RoomMemberEntity> findFirstByIdRoomIdOrderByJoinedAtAscIdUserIdAsc(long roomId);
 }

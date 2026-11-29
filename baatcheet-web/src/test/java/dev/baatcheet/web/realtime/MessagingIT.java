@@ -11,16 +11,11 @@ import dev.baatcheet.core.domain.MessageType;
 import dev.baatcheet.web.TestUsers;
 import dev.baatcheet.web.TestcontainersConfiguration;
 import dev.baatcheet.web.message.MessageStored;
-import java.lang.reflect.Type;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,18 +30,10 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.messaging.converter.SimpleMessageConverter;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
-import org.springframework.messaging.simp.stomp.StompFrameHandler;
-import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
-import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
-import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.socket.WebSocketHttpHeaders;
-import org.springframework.web.socket.client.standard.StandardWebSocketClient;
-import org.springframework.web.socket.messaging.WebSocketStompClient;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
@@ -60,33 +47,30 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @DisabledIfEnvironmentVariable(named = "BAATCHEET_SKIP_LINUX_CONTAINERS", matches = "true")
 class MessagingIT {
 
-  private static final Duration WAIT = Duration.ofSeconds(5);
-  private static final Duration QUIET = Duration.ofSeconds(1);
+  private static final Duration QUIET = StompTestClient.QUIET;
 
   @Autowired private MockMvc mvc;
   @Autowired private Environment environment;
   @Autowired private SimpMessagingTemplate messaging;
+  @Autowired private SessionMessaging sessionMessaging;
   @Autowired private ApplicationEventPublisher events;
   @Autowired private TransactionTemplate transactions;
   @Autowired private DataSource dataSource;
 
-  private WebSocketStompClient client;
-  private ThreadPoolTaskScheduler scheduler;
-  private final List<StompSession> sessions = new ArrayList<>();
+  private StompTestClient stomp;
 
   @BeforeEach
   void client() {
-    scheduler = new ThreadPoolTaskScheduler();
-    scheduler.initialize();
-    client = new WebSocketStompClient(new StandardWebSocketClient());
-    client.setMessageConverter(new SimpleMessageConverter()); // raw bytes; JSON parsed in tests
-    client.setTaskScheduler(scheduler);
+    stomp =
+        new StompTestClient(
+            environment.getRequiredProperty("local.server.port", Integer.class),
+            messaging,
+            sessionMessaging);
   }
 
   @AfterEach
   void close() {
-    sessions.stream().filter(StompSession::isConnected).forEach(StompSession::disconnect);
-    scheduler.shutdown();
+    stomp.close();
   }
 
   // ---- a connected user with live subscriptions ----
@@ -103,37 +87,19 @@ class MessagingIT {
     Chatter(String prefix) throws Exception {
       name = TestUsers.newName(prefix);
       token = TestUsers.register(mvc, name);
-      StompHeaders headers = new StompHeaders();
-      headers.add("Authorization", "Bearer " + token);
-      session =
-          client
-              .connectAsync(url(), new WebSocketHttpHeaders(), headers, new Quiet())
-              .get(WAIT.toSeconds(), TimeUnit.SECONDS);
-      sessions.add(session);
-      acks =
-          live(
-              session,
-              "/user/queue/acks",
-              () -> messaging.convertAndSendToUser(name, "/queue/acks", "probe"));
-      errors =
-          live(
-              session,
-              "/user/queue/errors",
-              () -> messaging.convertAndSendToUser(name, "/queue/errors", "probe"));
+      session = stomp.connect(token);
+      acks = stomp.userQueue(session, name, "/queue/acks");
+      errors = stomp.userQueue(session, name, "/queue/errors");
     }
 
     /** Subscribes to the room topic (the user must be a member) and waits until it is live. */
     Chatter watching(String slug) throws Exception {
-      String topic = StompDestinations.roomTopic(slug);
-      events = live(session, topic, () -> messaging.convertAndSend(topic, "probe"));
+      events = stomp.topic(session, StompDestinations.roomTopic(slug));
       return this;
     }
 
     void send(String slug, String json) {
-      StompHeaders headers = new StompHeaders();
-      headers.setDestination("/app/rooms/" + slug + "/messages");
-      headers.setContentType(org.springframework.util.MimeTypeUtils.APPLICATION_JSON);
-      session.send(headers, json.getBytes(StandardCharsets.UTF_8));
+      StompTestClient.send(session, "/app/rooms/" + slug + "/messages", json);
     }
 
     UUID sendText(String slug, String content) {
@@ -143,66 +109,12 @@ class MessagingIT {
     }
   }
 
-  private static final class Quiet extends StompSessionHandlerAdapter {
-    @Override
-    public Type getPayloadType(StompHeaders headers) {
-      return byte[].class;
-    }
-  }
-
-  private String url() {
-    return "ws://localhost:" + environment.getRequiredProperty("local.server.port") + "/ws";
-  }
-
-  private static BlockingQueue<String> subscribe(StompSession session, String destination) {
-    BlockingQueue<String> received = new LinkedBlockingQueue<>();
-    session.subscribe(
-        destination,
-        new StompFrameHandler() {
-          @Override
-          public Type getPayloadType(StompHeaders headers) {
-            return byte[].class;
-          }
-
-          @Override
-          public void handleFrame(StompHeaders headers, Object payload) {
-            received.add(new String((byte[]) payload, StandardCharsets.UTF_8));
-          }
-        });
-    return received;
-  }
-
-  /** Subscribes and publishes probes until one arrives (subscriptions register asynchronously). */
-  private static BlockingQueue<String> live(
-      StompSession session, String destination, Runnable probe) throws Exception {
-    BlockingQueue<String> queue = subscribe(session, destination);
-    long deadline = System.nanoTime() + WAIT.toNanos();
-    while (System.nanoTime() < deadline) {
-      probe.run();
-      if (queue.poll(100, TimeUnit.MILLISECONDS) != null) {
-        return queue;
-      }
-    }
-    throw new AssertionError("subscription to " + destination + " never became live");
-  }
-
-  /** The next JSON frame (late probes are skipped), or null if none arrives within {@code wait}. */
   private static String next(BlockingQueue<String> queue, Duration wait) throws Exception {
-    long deadline = System.nanoTime() + wait.toNanos();
-    long left;
-    while ((left = deadline - System.nanoTime()) > 0) {
-      String frame = queue.poll(left, TimeUnit.NANOSECONDS);
-      if (frame != null && frame.startsWith("{")) {
-        return frame;
-      }
-    }
-    return null;
+    return StompTestClient.next(queue, wait);
   }
 
   private static String next(BlockingQueue<String> queue) throws Exception {
-    String frame = next(queue, WAIT);
-    assertThat(frame).as("frame within " + WAIT).isNotNull();
-    return frame;
+    return StompTestClient.next(queue);
   }
 
   private static String message(UUID clientMsgId, String content, String type) {
@@ -455,7 +367,8 @@ class MessagingIT {
     Chatter alice = new Chatter("alice");
     String slug = ownRoom(alice);
     MessageStored ghost =
-        new MessageStored(slug, -1, alice.name, MessageType.TEXT, "ghost", Instant.now());
+        new MessageStored(
+            slug, -1, alice.name, MessageType.TEXT, "ghost", Instant.now(), List.of());
 
     transactions.executeWithoutResult(status -> {
       events.publishEvent(ghost);

@@ -22,7 +22,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Controller;
 
 /**
- * T2.08 — STOMP entry point for chat messages (04-protocol §3.2–3.3).
+ * T2.08/T2.09 — STOMP entry point for room messages and DMs (04-protocol §3.2–3.3).
  *
  * <p>{@code SEND /app/rooms/{slug}/messages} → the sender's session receives a {@link MessageAck}
  * on {@code /user/queue/acks}; room members receive {@code message.created} on the room topic. A
@@ -48,6 +48,22 @@ public class ChatStompController {
     JwtAuthenticationToken token = (JwtAuthenticationToken) principal;
     try {
       return messages.send(CurrentUser.id(token.getToken()), token.getName(), slug, message);
+    } catch (ChatException refused) {
+      throw new RejectedMessage(refused, message.clientMsgId());
+    }
+  }
+
+  /** T2.09: a DM to {@code username}; the conversation is opened on first use (ADR-010). */
+  @MessageMapping("/dm/{username}/messages")
+  @SendToUser(destinations = "/queue/acks", broadcast = false)
+  public MessageAck sendDirect(
+      @DestinationVariable String username,
+      @Payload @Valid SendMessage message,
+      Principal principal) {
+    JwtAuthenticationToken token = (JwtAuthenticationToken) principal;
+    try {
+      return messages.sendDirect(
+          CurrentUser.id(token.getToken()), token.getName(), username, message);
     } catch (ChatException refused) {
       throw new RejectedMessage(refused, message.clientMsgId());
     }

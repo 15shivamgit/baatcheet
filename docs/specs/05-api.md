@@ -113,10 +113,12 @@ Login failure always returns `401 E_UNAUTHORIZED` with the same message for unkn
 
 | Method & path | Response | FR |
 |---|---|---|
-| `PUT /api/v1/dm/{username}` | `200` `RoomDto` of the `DIRECT` room (created if missing; idempotent) | FR-209 |
-| `GET /api/v1/dm` | `200` `RoomDto[]` of the user's DM rooms, with `name` = the other user's display name | FR-209 |
+| `PUT /api/v1/dm/{username}` | `200` `RoomDto` of the `DIRECT` room (created if missing; idempotent, also when both users open it at once; username case-insensitive), `name` = the other user's display name; `404 E_NO_SUCH_USER`; `400 E_BAD_ARGS` for yourself | FR-209 |
+| `GET /api/v1/dm` | `200` `RoomDto[]` of the user's DM rooms, with `name` = the other user's display name, sorted by name | FR-209 |
 
-DM history uses the normal messages endpoint with the DM room's slug.
+DM history uses the normal messages endpoint with the DM room's slug. A DM always has exactly its two
+participants: room endpoints answer `404` to anyone else, and `DELETE …/members/me` or adding members is
+`403 E_FORBIDDEN`. DMs do not appear in `GET /api/v1/rooms`.
 
 ### 2.5 Read markers (Phase 3)
 

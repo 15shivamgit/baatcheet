@@ -8,13 +8,20 @@ import org.springframework.stereotype.Component;
 public class StompEventPublisher implements EventPublisher {
 
   private final SimpMessagingTemplate messaging;
+  private final SessionMessaging sessions;
 
-  public StompEventPublisher(SimpMessagingTemplate messaging) {
+  public StompEventPublisher(SimpMessagingTemplate messaging, SessionMessaging sessions) {
     this.messaging = messaging;
+    this.sessions = sessions;
   }
 
   @Override
   public void toRoom(String slug, RealtimeEvent event) {
     messaging.convertAndSend(StompDestinations.roomTopic(slug), event);
+  }
+
+  @Override
+  public void toDirect(String username, RealtimeEvent event) {
+    sessions.toAllSessions(username, StompDestinations.USER_DM, event);
   }
 }

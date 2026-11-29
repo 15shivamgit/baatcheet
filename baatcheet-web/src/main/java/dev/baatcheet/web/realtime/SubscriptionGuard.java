@@ -7,10 +7,8 @@ import java.security.Principal;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
-import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
@@ -29,8 +27,8 @@ import org.springframework.stereotype.Component;
  * </ul>
  *
  * A refused frame is dropped (the subscription never exists) and the client receives an {@code
- * E_FORBIDDEN} {@link ErrorEvent} on {@code /user/queue/errors}; the connection stays open.
- * Services re-check permissions too (defence in depth).
+ * E_FORBIDDEN} {@link ErrorEvent} on that session's {@code /user/queue/errors}; the connection
+ * stays open. Services re-check permissions too (defence in depth).
  */
 @Component
 public class SubscriptionGuard implements ChannelInterceptor {
@@ -38,11 +36,11 @@ public class SubscriptionGuard implements ChannelInterceptor {
   private static final Logger log = LoggerFactory.getLogger(SubscriptionGuard.class);
 
   private final RoomService rooms;
-  private final ObjectProvider<SimpMessagingTemplate> messaging; // lazy: built after the channels
+  private final SessionMessaging sessions;
 
-  public SubscriptionGuard(RoomService rooms, ObjectProvider<SimpMessagingTemplate> messaging) {
+  public SubscriptionGuard(RoomService rooms, SessionMessaging sessions) {
     this.rooms = rooms;
-    this.messaging = messaging;
+    this.sessions = sessions;
   }
 
   @Override
@@ -59,13 +57,16 @@ public class SubscriptionGuard implements ChannelInterceptor {
     Principal user = accessor.getUser();
     String destination = Optional.ofNullable(accessor.getDestination()).orElse("");
     if (!(user instanceof JwtAuthenticationToken token)) {
-      return refuse(null, destination, "Not authenticated");
+      return refuse(null, null, destination, "Not authenticated");
     }
     boolean allowed =
         command == StompCommand.SEND
             ? destination.startsWith(StompDestinations.APP_PREFIX + "/")
             : maySubscribe(token, destination);
-    return allowed ? message : refuse(token.getName(), destination, refusal(command, destination));
+    return allowed
+        ? message
+        : refuse(
+            token.getName(), accessor.getSessionId(), destination, refusal(command, destination));
   }
 
   private boolean maySubscribe(JwtAuthenticationToken token, String destination) {
@@ -78,15 +79,15 @@ public class SubscriptionGuard implements ChannelInterceptor {
         .orElse(false);
   }
 
-  private Message<?> refuse(String username, String destination, String reason) {
+  /** Drops the frame and tells the session that sent it (not the user's other tabs). */
+  private Message<?> refuse(String username, String sessionId, String destination, String reason) {
     log.info("Refused STOMP frame for destination {}: {}", safe(destination), reason);
-    if (username != null) {
-      messaging
-          .getObject()
-          .convertAndSendToUser(
-              username,
-              StompDestinations.USER_ERRORS,
-              new ErrorEvent(ErrorCode.E_FORBIDDEN.code(), reason, null));
+    if (username != null && sessionId != null) {
+      sessions.toSession(
+          username,
+          sessionId,
+          StompDestinations.USER_ERRORS,
+          new ErrorEvent(ErrorCode.E_FORBIDDEN.code(), reason, null));
     }
     return null; // drop the frame
   }

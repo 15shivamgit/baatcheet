@@ -9,4 +9,7 @@ public interface EventPublisher {
 
   /** Sends an event to everyone subscribed to {@code /topic/rooms/{slug}}. */
   void toRoom(String slug, RealtimeEvent event);
+
+  /** Sends a DM event to every session of {@code username}, on its {@code /user/queue/dm}. */
+  void toDirect(String username, RealtimeEvent event);
 }

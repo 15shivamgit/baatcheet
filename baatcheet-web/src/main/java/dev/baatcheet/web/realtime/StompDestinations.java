@@ -25,6 +25,9 @@ public final class StompDestinations {
 
   public static final String USER_ERRORS = "/queue/errors";
 
+  /** DM events (ADR-010): delivered per user, not on a topic. */
+  public static final String USER_DM = "/queue/dm";
+
   private static final Pattern ROOM_TOPIC =
       Pattern.compile("/topic/rooms/([a-z0-9][a-z0-9-]{1,79})(/typing)?");
 

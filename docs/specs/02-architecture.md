@@ -77,6 +77,7 @@ dev.baatcheet.web                         (Phase 2+)
 ├── auth/        AuthController, JwtService, UserDetails adapter
 ├── room/        RoomController, RoomService (JPA-backed), MembershipChanged (domain event)
 ├── message/     MessageController (history), MessageService, MessageStored (domain event)
+├── dm/          DmController, DmService (DMs as DIRECT rooms, ADR-010)
 ├── presence/    PresenceService, PresenceEventListener
 ├── realtime/    ChatStompController, EventPublisher (port) + StompEventPublisher / RedisEventPublisher,
 │                RealtimeDispatcher, RedisEventSubscriber, StompAuthInterceptor, SubscriptionGuard
@@ -85,7 +86,7 @@ dev.baatcheet.web                         (Phase 2+)
 ```
 
 Packages are organised **by feature** inside `web`, and **by concept** inside `core`. Dependencies between
-`web` packages point one way: `realtime → message → room → persistence`. Services never call STOMP code; they
+`web` packages point one way: `realtime → message → dm → room → persistence`. Services never call STOMP code; they
 publish domain events that `realtime` turns into wire events (T2.08).
 
 ---
@@ -274,6 +275,10 @@ Key points:
   get increasing ids and arrive in the order sent (NFR-04). Side effect: Spring swallows inbound interceptor
   exceptions in this mode, so `StompAuthInterceptor` sends its `ERROR` frame explicitly.
 - `member.joined` / `member.left` are live-only; history contains conversation only.
+- Messages to `/user/...` go out **one session at a time** (`SessionMessaging`): with ordered inbound handling,
+  Spring 7.1 fails to deliver a user-destination message to a user's second session (T2.09 notes).
+- Inserts that may race (memberships, DM rooms, messages) use `INSERT … ON CONFLICT DO NOTHING`; catching a
+  unique violation would abort the PostgreSQL transaction and turn a harmless race into a 500.
 - Spring Boot property `spring.threads.virtual.enabled=true` runs request handling on virtual threads.
 - REST handles everything that is request/response (auth, rooms, history); STOMP handles only real-time
   delivery (send, typing, read markers).
