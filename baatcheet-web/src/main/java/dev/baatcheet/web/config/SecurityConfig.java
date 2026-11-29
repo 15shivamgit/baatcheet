@@ -48,6 +48,10 @@ public class SecurityConfig {
                 .permitAll()
                 .requestMatchers("/actuator/health", "/actuator/health/**")
                 .permitAll()
+                // WebSocket handshake: browsers cannot send headers here; the STOMP CONNECT
+                // frame carries the token and StompAuthInterceptor checks it (06-security §3.3).
+                .requestMatchers("/ws")
+                .permitAll()
                 .requestMatchers("/error")
                 .permitAll()
                 .anyRequest()

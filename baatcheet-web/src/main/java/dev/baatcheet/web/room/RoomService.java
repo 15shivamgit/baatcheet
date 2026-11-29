@@ -126,6 +126,15 @@ public class RoomService {
     return toDto(room, members.countByIdRoomId(room.getId()), role(room, userId));
   }
 
+  /** T2.07: may this user receive the room's real-time events? Unknown rooms: no. */
+  @Transactional(readOnly = true)
+  public boolean isMember(long userId, String slug) {
+    return rooms
+        .findBySlug(slug.toLowerCase(Locale.ROOT))
+        .map(room -> members.isMember(room.getId(), userId))
+        .orElse(false);
+  }
+
   /** FR-206: joins a public room. Idempotent. Private rooms need the owner (FR-214). */
   @Transactional
   public void join(long userId, String slug) {

@@ -39,9 +39,9 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 | T2.02 | Flyway schema, JPA entities, repositories | M5 | ✅ 2026-11-29 |
 | T2.03 | Auth: register, login, JWT, security filter chain | M5 | ✅ 2026-11-29 |
 | T2.04 | Rooms REST API | M5 | ✅ 2026-11-29 |
-| T2.05 | WebSocket + STOMP configuration | M6 | ☐ |
-| T2.06 | STOMP CONNECT authentication | M6 | ☐ |
-| T2.07 | Subscription / destination authorization | M6 | ☐ |
+| T2.05 | WebSocket + STOMP configuration | M6 | ✅ 2026-11-29 |
+| T2.06 | STOMP CONNECT authentication | M6 | ✅ 2026-11-29 |
+| T2.07 | Subscription / destination authorization | M6 | ✅ 2026-11-29 |
 | T2.08 | Messaging: persist-then-publish, acks, system events | M6 | ☐ |
 | T2.09 | Direct messages | M6 | ☐ |
 | T2.10 | Message history API (keyset pagination) | M6 | ☐ |
@@ -151,6 +151,22 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 **Refs:** FR-207, [06-security §3.4](../specs/06-security.md#34-authorization)
 - `SubscriptionGuard` interceptor: `SUBSCRIBE /topic/rooms/{slug}/**` only for members; `SEND` only to `/app/**`.
 - **Accept:** tests from 06-security §5 (subscribe to foreign room, SEND to `/topic`).
+  ✅ *(`StompIT`, a real STOMP client over a real WebSocket.)*
+
+**Notes — T2.05 to T2.07 (done together, 2026-11-29):** built on one branch so `main` never had an unauthenticated
+real-time endpoint.
+- `WebSocketConfig`: `/ws` (native WebSocket), `/app` → `@MessageMapping`, simple broker `/topic` + `/queue`,
+  `/user` prefix, heart-beats 10 s/10 s, 64 KB frames, 512 KB send buffer, 10 s send limit, `preservePublishOrder`,
+  exact allowed origins (`CorsProperties`, wildcards refused).
+- `StompAuthInterceptor`: Bearer JWT in the `CONNECT` frame, same `JwtDecoder` as REST; principal name = username.
+  `StompErrorHandler` turns failures into `ERROR` frames with `message: E_UNAUTHORIZED` (or `E_INTERNAL`).
+- `SubscriptionGuard`: allow-list of destinations (`StompDestinations`); room topics need membership (checked via
+  `RoomService.isMember`, also for public rooms); refusals are dropped + `E_FORBIDDEN` on `/user/queue/errors`,
+  connection stays open. The HTTP handshake `/ws` is public; the STOMP layer authenticates.
+- `StompIT` (6 tests, 4/4 repeated runs green): valid connect + heart-beat negotiation; missing/garbage/expired
+  token → `ERROR E_UNAUTHORIZED`; members receive room events, non-members get `E_FORBIDDEN` and nothing else,
+  and are accepted after joining; private/unknown/unlisted destinations and other users' queues refused; `SEND`
+  to a topic refused and never delivered; frames > 64 KB close the connection.
 
 ## T2.08 — Messaging: persist-then-publish, acks, system events
 **Refs:** FR-207, FR-208, FR-210, FR-212, ADR-006, [02-architecture §5.2](../specs/02-architecture.md#52-message-flow-persist-then-publish)

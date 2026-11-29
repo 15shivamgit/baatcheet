@@ -77,18 +77,19 @@ a phase is not done until its checklist is green (NFR-05).
 
 ### 3.3 WebSocket authentication
 
-- [ ] `StompAuthInterceptor` (a `ChannelInterceptor` on the inbound channel) validates the JWT in the STOMP
+- [x] `StompAuthInterceptor` (a `ChannelInterceptor` on the inbound channel) validates the JWT in the STOMP
       `CONNECT` frame and sets the `Principal` on the session. Every later frame uses that Principal.
-- [ ] Browsers cannot set headers on the WebSocket HTTP handshake, which is why the token goes in the STOMP
+- [x] Browsers cannot set headers on the WebSocket HTTP handshake, which is why the token goes in the STOMP
       `CONNECT` frame and **not** in a query string (query strings end up in access logs).
-- [ ] Origin check on the handshake: `setAllowedOrigins(<configured list>)`.
+- [x] Origin check on the handshake: `setAllowedOrigins(<configured list>)` from `baatcheet.cors.allowed-origins`; wildcards refused at startup.
 - [ ] Expired token: existing connections keep working until disconnect (documented limitation); reconnect requires
       a valid token.
 
 ### 3.4 Authorization
 
-- [ ] `SubscriptionGuard` (inbound `ChannelInterceptor`): `SUBSCRIBE /topic/rooms/{slug}/**` only for room members;
-      `SEND` only to `/app/**`.
+- [x] `SubscriptionGuard` (inbound `ChannelInterceptor`): `SUBSCRIBE /topic/rooms/{slug}[/typing]` only for room
+      members; `SEND` only to `/app/**`; everything else refused (deny by default). Refused frames are dropped and an
+      `E_FORBIDDEN` event goes to `/user/queue/errors`.
 - [x] Every service method re-checks membership/ownership (do not trust that the interceptor ran — defence in depth). *(REST: `RoomService`, T2.04.)*
 - [x] Private and DM rooms are invisible to non-members: every endpoint returns 404, never 403. *(T2.04.)*
 - [ ] History endpoint checks membership for every page request.

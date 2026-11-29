@@ -21,6 +21,9 @@ Phase 2 (Spring Boot web chat) — see [docs/tasks/phase-2.md](docs/tasks/phase-
   dummy-hash check, fail-fast JWT secret, RFC 9457 errors with `code`; 26 new tests incl. token attacks.
 - T2.04: rooms REST API — create, list (joined/public), get, join/leave, members, owner-managed
   membership, ownership transfer; private rooms hidden (404) from non-members; constant-query room lists.
+- T2.05–T2.07: STOMP over WebSocket at `/ws` (heart-beats, 64 KB frames, ordered delivery), JWT
+  authentication in the `CONNECT` frame, deny-by-default subscription and send authorization with
+  `E_FORBIDDEN` error events; 6 end-to-end STOMP tests.
 
 ## [0.1.0] - 2026-11-29
 

@@ -153,7 +153,9 @@ See ADR-007 for the trade-off.
 | Authentication | `CONNECT` frame header `Authorization: Bearer <jwt>`. Invalid/missing → `ERROR` frame with `message: E_UNAUTHORIZED`, then close. |
 | Heart-beats | `10000,10000` (client and server every 10 s) |
 | Max frame size | 64 KB (`setMessageSizeLimit`), send buffer 512 KB, send time limit 10 s (Spring's built-in slow-consumer protection, same idea as ADR-005) |
-| Allowed origins | Configured list (`baatcheet.cors.allowed-origins`), never `*` in production profile |
+| Allowed origins | Configured list (`baatcheet.cors.allowed-origins`, default `http://localhost:8080`); wildcards are refused at startup |
+| Errors before close | `ERROR` frame whose `message` header is the error code (e.g. `E_UNAUTHORIZED`), body = short explanation |
+| Order | Messages to one client keep their publish order (`preservePublishOrder`) |
 
 ### 3.2 Destinations
 
