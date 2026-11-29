@@ -48,7 +48,7 @@ dev.baatcheet.core
 ├── error/         ErrorCode (enum), ChatException
 ├── service/       ChatService (interface), DefaultChatService (in-memory, Phase 1), Session, Room,
 │                  RoomInfo, RoomMembers
-├── port/          SessionSink (Phase 1); EventPublisher, MessageStore … added in Phase 2 when needed
+├── port/          SessionSink (Phase 1). (Phase 2's EventPublisher lives in web/realtime: envelopes carry DB ids)
 ├── event/         ChatEvent (sealed) and its record subtypes
 └── ratelimit/     TokenBucket, RateLimiter
 
@@ -75,15 +75,18 @@ dev.baatcheet.cli
 dev.baatcheet.web                         (Phase 2+)
 ├── config/      SecurityConfig, WebSocketConfig, JacksonConfig, RedisConfig
 ├── auth/        AuthController, JwtService, UserDetails adapter
-├── room/        RoomController, RoomService (JPA-backed)
-├── message/     ChatStompController, MessageController (history), MessageService
+├── room/        RoomController, RoomService (JPA-backed), MembershipChanged (domain event)
+├── message/     MessageController (history), MessageService, MessageStored (domain event)
 ├── presence/    PresenceService, PresenceEventListener
-├── realtime/    StompEventPublisher, RedisEventPublisher, RedisEventSubscriber, StompAuthInterceptor, SubscriptionGuard
+├── realtime/    ChatStompController, EventPublisher (port) + StompEventPublisher / RedisEventPublisher,
+│                RealtimeDispatcher, RedisEventSubscriber, StompAuthInterceptor, SubscriptionGuard
 ├── persistence/ entities + Spring Data repositories
 └── common/      ProblemDetails handler, ClientMsgId, pagination
 ```
 
-Packages are organised **by feature** inside `web`, and **by concept** inside `core`.
+Packages are organised **by feature** inside `web`, and **by concept** inside `core`. Dependencies between
+`web` packages point one way: `realtime → message → room → persistence`. Services never call STOMP code; they
+publish domain events that `realtime` turns into wire events (T2.08).
 
 ---
 
@@ -249,11 +252,15 @@ sequenceDiagram
   participant Br as Simple broker
   B->>I: SEND /app/rooms/java/messages {clientMsgId, content}
   I->>C: authenticated Principal "alice"
+  participant D as RealtimeDispatcher
   C->>M: send(alice, "java", content, clientMsgId)
-  M->>M: validate, check membership, rate-limit
+  M->>M: check membership, validate (MessageText), rate-limit
   M->>DB: INSERT … ON CONFLICT (sender_id, client_msg_id) DO NOTHING
   DB-->>M: message id 1042
-  M->>P: publish(MessageCreated)
+  M->>M: publishEvent(MessageStored) — held until commit
+  M-->>C: MessageAck
+  Note over M,DB: COMMIT
+  D->>P: AFTER_COMMIT: toRoom("java", message.created envelope)
   P->>Br: convertAndSend("/topic/rooms/java", event)
   Br-->>B: MESSAGE (to all subscribers)
   C-->>B: /user/queue/acks {clientMsgId, messageId: 1042}
@@ -261,6 +268,12 @@ sequenceDiagram
 
 Key points:
 - Clients **never** publish directly to `/topic/**`; only the server does (enforced in `SubscriptionGuard`).
+- Events are delivered **after commit** (`@TransactionalEventListener(AFTER_COMMIT)`): a rolled-back message is
+  never seen. A resend with a known `clientMsgId` returns the original ack and broadcasts nothing.
+- Frames of one session are handled in arrival order (`setPreserveReceiveOrder(true)`), so one sender's messages
+  get increasing ids and arrive in the order sent (NFR-04). Side effect: Spring swallows inbound interceptor
+  exceptions in this mode, so `StompAuthInterceptor` sends its `ERROR` frame explicitly.
+- `member.joined` / `member.left` are live-only; history contains conversation only.
 - Spring Boot property `spring.threads.virtual.enabled=true` runs request handling on virtual threads.
 - REST handles everything that is request/response (auth, rooms, history); STOMP handles only real-time
   delivery (send, typing, read markers).

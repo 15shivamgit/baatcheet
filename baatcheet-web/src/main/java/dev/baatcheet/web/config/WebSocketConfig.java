@@ -25,7 +25,8 @@ import org.springframework.web.socket.config.annotation.WebSocketTransportRegist
  *   <li>Heart-beats every 10 s both ways; frames up to 64 KB; a client whose send buffer exceeds
  *       512 KB or that blocks a send for 10 s is disconnected — Spring's version of ADR-005's
  *       slow-consumer policy.
- *   <li>Messages to one client keep their publish order (NFR-04).
+ *   <li>Frames from one client are processed in arrival order, and messages to one client keep
+ *       their publish order (NFR-04).
  *   <li>Inbound frames pass {@link StompAuthInterceptor} (CONNECT) then {@link SubscriptionGuard}.
  * </ul>
  */
@@ -53,6 +54,9 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
   public void registerStompEndpoints(StompEndpointRegistry registry) {
     registry.addEndpoint("/ws").setAllowedOrigins(cors.allowedOrigins().toArray(String[]::new));
     registry.setErrorHandler(new StompErrorHandler());
+    // Frames of one session are handled in arrival order, so one user's messages are stored and
+    // broadcast in the order they were sent (NFR-04), as in Phase 1.
+    registry.setPreserveReceiveOrder(true);
   }
 
   @Override

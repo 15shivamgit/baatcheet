@@ -42,7 +42,7 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 | T2.05 | WebSocket + STOMP configuration | M6 | ✅ 2026-11-29 |
 | T2.06 | STOMP CONNECT authentication | M6 | ✅ 2026-11-29 |
 | T2.07 | Subscription / destination authorization | M6 | ✅ 2026-11-29 |
-| T2.08 | Messaging: persist-then-publish, acks, system events | M6 | ☐ |
+| T2.08 | Messaging: persist-then-publish, acks, system events | M6 | ✅ 2026-11-29 |
 | T2.09 | Direct messages | M6 | ☐ |
 | T2.10 | Message history API (keyset pagination) | M6 | ☐ |
 | T2.11 | Web UI | M6 | ☐ |
@@ -176,6 +176,36 @@ real-time endpoint.
 - Publish **after commit** (`@TransactionalEventListener(phase = AFTER_COMMIT)`) so no one sees a message that was
   rolled back. Join/leave from T2.04 also publish `member.*` events.
 - **Accept:** STOMP IT: two users, message delivered to both, ack received, duplicate `clientMsgId` → single row, same ack.
+  ✅ *(`MessagingIT`, 9 tests.)*
+
+**Notes (2026-11-29):**
+- **Port in the web module, not core:** `EventPublisher` (`toRoom(slug, RealtimeEvent)`) lives in `web/realtime`,
+  because the envelope carries database ids; `StompEventPublisher` is the Phase 2 adapter. Spec 02-architecture
+  updated.
+- **Domain events instead of a direct call:** `MessageService` publishes `MessageStored`, `RoomService` publishes
+  `MembershipChanged` (Spring application events). `RealtimeDispatcher` listens `AFTER_COMMIT` (with
+  `fallbackExecution` for callers outside a transaction) and builds the `RealtimeEvent` envelope
+  (`v, type, eventId, origin, room, occurredAt, data`). This keeps package dependencies one-way
+  (`realtime → message → room`); `ChatStompController` therefore lives in `realtime`.
+- **Ordering:** `setPreserveReceiveOrder(true)` so one session's frames are handled in arrival order (NFR-04).
+  Found by the full test run: in that mode Spring's `OrderedMessageChannelDecorator` logs and **swallows**
+  exceptions from inbound interceptors, so a bad token on `CONNECT` no longer produced an `ERROR` frame
+  (`StompIT.rejectsBadTokens` timed out). `StompAuthInterceptor` now sends `ERROR E_UNAUTHORIZED` to the
+  session through `clientOutboundChannel` and drops the frame; Spring closes the connection after any `ERROR`.
+- **Errors carry the `clientMsgId`:** a `ChatException` is wrapped with the message's id, so the client can mark
+  exactly that message failed. Validation errors echo the id when it was readable; unreadable payloads (not
+  JSON, `type: SYSTEM`, malformed UUID) → `E_BAD_ARGS` without it. Replies (`@SendToUser(broadcast = false)`)
+  go to the sending session only.
+- `RoomService.memberRoom`: `E_ROOM_NOT_FOUND` for unknown/hidden rooms, `E_NOT_IN_ROOM` for public rooms not
+  joined. `member.joined`/`member.left` (`reason: left | removed`) are live-only, not stored.
+- `MessageWriter` now writes `created_at` from the application `Clock` (ms precision; `ClockConfig` holds the
+  clock bean), so ack, event and history show the same timestamp.
+- Known edge: a resend of a known `clientMsgId` to a *different* room acks the original message with the room
+  from the request. Clients generate a fresh UUID per message, so this only affects misbehaving clients.
+- `MessagingIT`: broadcast to all members + ack only to sender; idempotent resend (same ack, one row, one
+  broadcast); non-member / private / unknown room; blank, too long, 2000 emoji (allowed), control characters
+  stripped; five malformed payloads → `E_BAD_ARGS` with the connection kept; `ACTION`; join/leave/add/remove
+  events; rollback publishes nothing (and commit does); 20 rapid messages arrive in order with increasing ids.
 
 ## T2.09 — Direct messages
 **Refs:** FR-209, ADR-010, [05-api §2.4](../specs/05-api.md#24-direct-messages)

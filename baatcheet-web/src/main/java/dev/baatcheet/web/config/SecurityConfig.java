@@ -3,7 +3,6 @@ package dev.baatcheet.web.config;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import dev.baatcheet.web.auth.JwtProperties;
 import dev.baatcheet.web.auth.PasswordHashingProperties;
-import java.time.Clock;
 import java.util.Map;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -83,10 +82,5 @@ public class SecurityConfig {
         NimbusJwtDecoder.withSecretKey(jwt.key()).macAlgorithm(MacAlgorithm.HS256).build();
     decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(jwt.issuer()));
     return decoder;
-  }
-
-  @Bean
-  Clock clock() {
-    return Clock.systemUTC();
   }
 }

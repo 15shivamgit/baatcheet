@@ -24,6 +24,10 @@ Phase 2 (Spring Boot web chat) — see [docs/tasks/phase-2.md](docs/tasks/phase-
 - T2.05–T2.07: STOMP over WebSocket at `/ws` (heart-beats, 64 KB frames, ordered delivery), JWT
   authentication in the `CONNECT` frame, deny-by-default subscription and send authorization with
   `E_FORBIDDEN` error events; 6 end-to-end STOMP tests.
+- T2.08: chat messages over STOMP — `SEND /app/rooms/{slug}/messages` stores the message idempotently,
+  broadcasts `message.created` to the room only after the transaction commits, and acks the sender on
+  `/user/queue/acks`; `member.joined` / `member.left` events; per-sender ordering; errors carry the
+  `clientMsgId`; 9 end-to-end tests.
 
 ## [0.1.0] - 2026-11-29
 

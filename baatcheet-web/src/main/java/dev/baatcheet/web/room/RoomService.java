@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,9 @@ import org.springframework.transaction.annotation.Transactional;
  * stays hidden. Membership changes by others are owner-only ({@code 403 E_FORBIDDEN}). When the
  * owner leaves, the longest-standing member becomes owner; the last member leaving keeps the room.
  * Room lists cost a fixed number of queries, independent of the number of rooms.
+ *
+ * <p>Every membership change publishes a {@link MembershipChanged} event inside the transaction
+ * (T2.08); it reaches clients only after commit.
  */
 @Service
 public class RoomService {
@@ -48,13 +52,19 @@ public class RoomService {
   private final RoomRepository rooms;
   private final RoomMemberRepository members;
   private final UserRepository users;
+  private final ApplicationEventPublisher events;
   private final Clock clock;
 
   public RoomService(
-      RoomRepository rooms, RoomMemberRepository members, UserRepository users, Clock clock) {
+      RoomRepository rooms,
+      RoomMemberRepository members,
+      UserRepository users,
+      ApplicationEventPublisher events,
+      Clock clock) {
     this.rooms = rooms;
     this.members = members;
     this.users = users;
+    this.events = events;
     this.clock = clock;
   }
 
@@ -135,6 +145,21 @@ public class RoomService {
         .orElse(false);
   }
 
+  /**
+   * T2.08: the room a member acts in (e.g. sends a message to).
+   *
+   * @throws ChatException {@code E_ROOM_NOT_FOUND} (unknown, or private and not a member), {@code
+   *     E_NOT_IN_ROOM} (a public room the caller has not joined)
+   */
+  @Transactional(readOnly = true)
+  public RoomRef memberRoom(long userId, String slug) {
+    RoomEntity room = visibleRoom(userId, slug);
+    if (!members.isMember(room.getId(), userId)) {
+      throw new ChatException(ErrorCode.E_NOT_IN_ROOM, "Join " + room.getSlug() + " first");
+    }
+    return new RoomRef(room.getId(), room.getSlug());
+  }
+
   /** FR-206: joins a public room. Idempotent. Private rooms need the owner (FR-214). */
   @Transactional
   public void join(long userId, String slug) {
@@ -143,15 +168,19 @@ public class RoomService {
       return;
     }
     // A visible room the caller is not in is public: private/direct ones are 404 above.
-    addMembership(room, userId);
-    log.info("User {} joined room {}", userId, room.getSlug());
+    if (addMembership(room, userId)) {
+      log.info("User {} joined room {}", userId, room.getSlug());
+      publish(room, user(userId), MembershipChanged.Change.JOINED);
+    }
   }
 
   /** FR-206: leaves a room. Idempotent; transfers ownership if the owner leaves. */
   @Transactional
   public void leave(long userId, String slug) {
     RoomEntity room = visibleRoom(userId, slug);
-    removeMembership(room, userId);
+    if (removeMembership(room, userId)) {
+      publish(room, user(userId), MembershipChanged.Change.LEFT);
+    }
   }
 
   /** FR-211: members in join order. Only members may list them. */
@@ -176,9 +205,9 @@ public class RoomService {
   public void addMember(long ownerId, String slug, String username) {
     RoomEntity room = ownedRoom(ownerId, slug);
     UserEntity target = user(username);
-    if (!members.isMember(room.getId(), target.getId())) {
-      addMembership(room, target.getId());
+    if (!members.isMember(room.getId(), target.getId()) && addMembership(room, target.getId())) {
       log.info("User {} added to room {} by its owner", target.getId(), room.getSlug());
+      publish(room, target, MembershipChanged.Change.JOINED);
     }
   }
 
@@ -187,7 +216,11 @@ public class RoomService {
   public void removeMember(long ownerId, String slug, String username) {
     RoomEntity room = ownedRoom(ownerId, slug);
     UserEntity target = user(username);
-    removeMembership(room, target.getId());
+    if (removeMembership(room, target.getId())) {
+      boolean self = target.getId() == ownerId;
+      publish(
+          room, target, self ? MembershipChanged.Change.LEFT : MembershipChanged.Change.REMOVED);
+    }
   }
 
   // ---- helpers ----
@@ -211,20 +244,23 @@ public class RoomService {
     return room;
   }
 
-  private void addMembership(RoomEntity room, long userId) {
+  /** Adds a membership; false if a concurrent request added it first (same outcome). */
+  private boolean addMembership(RoomEntity room, long userId) {
     try {
       members.saveAndFlush(
           new RoomMemberEntity(room.getId(), userId, MemberRole.MEMBER, Timestamps.now(clock)));
+      return true;
     } catch (DataIntegrityViolationException alreadyMember) {
-      // joined concurrently: the outcome is the same
+      return false;
     }
   }
 
-  private void removeMembership(RoomEntity room, long userId) {
+  /** Removes a membership; false if there was none. */
+  private boolean removeMembership(RoomEntity room, long userId) {
     Optional<RoomMemberEntity> membership =
         members.findById(new RoomMemberId(room.getId(), userId));
     if (membership.isEmpty()) {
-      return;
+      return false;
     }
     members.delete(membership.get());
     members.flush();
@@ -237,6 +273,18 @@ public class RoomService {
             log.info("Ownership of room {} passed to user {}", room.getSlug(), next.getUserId());
           });
     }
+    return true;
+  }
+
+  private void publish(RoomEntity room, UserEntity user, MembershipChanged.Change change) {
+    String displayName = user.getDisplayName() != null ? user.getDisplayName() : user.getUsername();
+    events.publishEvent(
+        new MembershipChanged(
+            room.getSlug(), user.getUsername(), displayName, change, Timestamps.now(clock)));
+  }
+
+  private UserEntity user(long userId) {
+    return users.findById(userId).orElseThrow(() -> new ChatException(ErrorCode.E_NO_SUCH_USER));
   }
 
   private Optional<MemberRole> role(RoomEntity room, long userId) {

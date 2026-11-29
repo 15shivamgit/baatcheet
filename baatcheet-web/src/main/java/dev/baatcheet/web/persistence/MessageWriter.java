@@ -1,8 +1,11 @@
 package dev.baatcheet.web.persistence;
 
 import dev.baatcheet.core.domain.MessageType;
+import dev.baatcheet.web.common.Timestamps;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
  * has no portable way to say this; plain SQL through {@link JdbcClient} keeps it explicit. Messages
  * without a client id (system messages) are always inserted — in PostgreSQL, NULLs never collide in
  * a unique constraint.
+ *
+ * <p>{@code created_at} comes from the application {@link Clock} with millisecond precision, the
+ * same precision as every timestamp on the wire (02-architecture §7).
  */
 @Repository
 public class MessageWriter {
@@ -31,9 +37,11 @@ public class MessageWriter {
   public record Stored(long id, Instant createdAt, boolean created) {}
 
   private final JdbcClient jdbc;
+  private final Clock clock;
 
-  public MessageWriter(DataSource dataSource) {
+  public MessageWriter(DataSource dataSource, Clock clock) {
     this.jdbc = JdbcClient.create(dataSource);
+    this.clock = clock;
   }
 
   @Transactional
@@ -44,8 +52,8 @@ public class MessageWriter {
     Optional<Stored> inserted =
         jdbc.sql(
                 """
-                INSERT INTO messages (room_id, sender_id, type, content, client_msg_id)
-                VALUES (:roomId, :senderId, :type, :content, :clientMsgId)
+                INSERT INTO messages (room_id, sender_id, type, content, client_msg_id, created_at)
+                VALUES (:roomId, :senderId, :type, :content, :clientMsgId, :createdAt)
                 ON CONFLICT (sender_id, client_msg_id) DO NOTHING
                 RETURNING id, created_at
                 """)
@@ -54,6 +62,7 @@ public class MessageWriter {
             .param("type", type.name())
             .param("content", content)
             .param("clientMsgId", clientMsgId)
+            .param("createdAt", OffsetDateTime.ofInstant(Timestamps.now(clock), ZoneOffset.UTC))
             .query((rs, row) ->
                 new Stored(
                     rs.getLong("id"),

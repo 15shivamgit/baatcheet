@@ -10,10 +10,11 @@ import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.web.socket.messaging.StompSubProtocolErrorHandler;
 
 /**
- * Builds the STOMP {@code ERROR} frame sent before a connection is closed (e.g. a bad token on
- * {@code CONNECT}): the {@code message} header carries the shared error code ({@code
- * E_UNAUTHORIZED}), the body a short explanation. Unexpected exceptions become {@code E_INTERNAL}
- * without internal details.
+ * Builds the STOMP {@code ERROR} frame sent before a connection is closed when a frame cannot be
+ * processed (e.g. it cannot be decoded): the {@code message} header carries the shared error code,
+ * the body a short explanation. (A bad token on {@code CONNECT} is answered by {@link
+ * StompAuthInterceptor} directly.) Unexpected exceptions become {@code E_INTERNAL} without internal
+ * details.
  */
 public class StompErrorHandler extends StompSubProtocolErrorHandler {
 

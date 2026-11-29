@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.baatcheet.core.domain.MessageType;
 import dev.baatcheet.web.TestcontainersConfiguration;
+import dev.baatcheet.web.config.ClockConfig;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
@@ -29,7 +30,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({TestcontainersConfiguration.class, MessageWriter.class})
+@Import({TestcontainersConfiguration.class, ClockConfig.class, MessageWriter.class})
 @Testcontainers(disabledWithoutDocker = true)
 @DisabledIfEnvironmentVariable(named = "BAATCHEET_SKIP_LINUX_CONTAINERS", matches = "true")
 class PersistenceIT {

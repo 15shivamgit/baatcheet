@@ -1,0 +1,12 @@
+package dev.baatcheet.web.realtime;
+
+/**
+ * Port for delivering real-time events (ADR-006/ADR-011). Phase 2: {@link StompEventPublisher}
+ * (this instance's STOMP broker). Phase 3 adds a Redis implementation that reaches the clients of
+ * every instance. It lives in the web module because envelopes carry database ids.
+ */
+public interface EventPublisher {
+
+  /** Sends an event to everyone subscribed to {@code /topic/rooms/{slug}}. */
+  void toRoom(String slug, RealtimeEvent event);
+}

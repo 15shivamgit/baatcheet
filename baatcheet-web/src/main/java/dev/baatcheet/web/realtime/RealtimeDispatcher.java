@@ -1,0 +1,66 @@
+package dev.baatcheet.web.realtime;
+
+import dev.baatcheet.web.message.MessageStored;
+import dev.baatcheet.web.room.MembershipChanged;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+/**
+ * <b>Persist, then publish</b> (02-architecture §5.2, FR-208): turns domain events into {@link
+ * RealtimeEvent} envelopes and delivers them only after the transaction that produced them has
+ * committed. If it rolls back, nobody ever sees an event about data that does not exist. Events
+ * published outside a transaction are delivered immediately.
+ *
+ * <p>Services know nothing about STOMP: they publish {@link MessageStored} and {@link
+ * MembershipChanged}, and dependencies point one way ({@code realtime → message → room}).
+ */
+@Component
+public class RealtimeDispatcher {
+
+  static final String MESSAGE_CREATED = "message.created";
+  static final String MEMBER_JOINED = "member.joined";
+  static final String MEMBER_LEFT = "member.left";
+
+  private final EventPublisher publisher;
+  private final InstanceId instance;
+
+  public RealtimeDispatcher(EventPublisher publisher, InstanceId instance) {
+    this.publisher = publisher;
+    this.instance = instance;
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+  public void messageStored(MessageStored m) {
+    var data =
+        new RealtimeEvent.MessageCreated(
+            m.id(), m.sender(), m.type().name(), m.content(), m.createdAt());
+    publisher.toRoom(
+        m.slug(),
+        RealtimeEvent.of(MESSAGE_CREATED, instance.value(), m.slug(), m.createdAt(), data));
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+  public void membershipChanged(MembershipChanged c) {
+    RealtimeEvent event =
+        switch (c.change()) {
+          case JOINED ->
+              RealtimeEvent.of(
+                  MEMBER_JOINED,
+                  instance.value(),
+                  c.slug(),
+                  c.at(),
+                  new RealtimeEvent.MemberJoined(c.username(), c.displayName()));
+          case LEFT, REMOVED ->
+              RealtimeEvent.of(
+                  MEMBER_LEFT,
+                  instance.value(),
+                  c.slug(),
+                  c.at(),
+                  new RealtimeEvent.MemberLeft(
+                      c.username(),
+                      c.change() == MembershipChanged.Change.LEFT ? "left" : "removed"));
+        };
+    publisher.toRoom(c.slug(), event);
+  }
+}
