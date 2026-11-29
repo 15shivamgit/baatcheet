@@ -99,6 +99,57 @@ class TokenBucketTest {
   }
 
   @Test
+  @DisplayName("T2.13: slow rates — 5 per minute is capacity 5, one token every 12 s")
+  void slowRates() {
+    TokenBucket login = new TokenBucket(5, Duration.ofSeconds(12), nanos::get);
+    for (int i = 0; i < 5; i++) {
+      assertThat(login.tryConsume()).isTrue();
+    }
+    assertThat(login.tryConsume()).as("6th attempt within the minute").isFalse();
+    advance(Duration.ofSeconds(11));
+    assertThat(login.tryConsume()).isFalse();
+    advance(Duration.ofSeconds(1));
+    assertThat(login.tryConsume()).isTrue();
+  }
+
+  @Test
+  @DisplayName(
+      "T2.13: timeUntilNextToken is zero while tokens remain, else the rest of the interval")
+  void timeUntilNextToken() {
+    TokenBucket login = new TokenBucket(2, Duration.ofSeconds(12), nanos::get);
+    assertThat(login.timeUntilNextToken()).isZero();
+    login.tryConsume();
+    login.tryConsume();
+    assertThat(login.timeUntilNextToken()).isEqualTo(Duration.ofSeconds(12));
+    advance(Duration.ofSeconds(5));
+    assertThat(login.timeUntilNextToken()).isEqualTo(Duration.ofSeconds(7));
+    advance(Duration.ofSeconds(7));
+    assertThat(login.timeUntilNextToken()).isZero();
+  }
+
+  @Test
+  @DisplayName("T2.13: isFull tells when a bucket can be forgotten")
+  void isFull() {
+    TokenBucket b = new TokenBucket(2, Duration.ofSeconds(1), nanos::get);
+    assertThat(b.isFull()).isTrue();
+    b.tryConsume();
+    assertThat(b.isFull()).isFalse();
+    advance(Duration.ofSeconds(1));
+    assertThat(b.isFull()).isTrue();
+  }
+
+  @Test
+  void validatesSlowRateArguments() {
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> new TokenBucket(0, Duration.ofSeconds(1), nanos::get));
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> new TokenBucket(1, Duration.ZERO, nanos::get));
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> new TokenBucket(1, Duration.ofSeconds(-1), nanos::get));
+    assertThatNullPointerException().isThrownBy(() -> new TokenBucket(1, null, nanos::get));
+  }
+
+  @Test
   void validatesPolicy() {
     assertThatIllegalArgumentException().isThrownBy(() -> new RateLimit(0, 5));
     assertThatIllegalArgumentException().isThrownBy(() -> new RateLimit(10, 0));

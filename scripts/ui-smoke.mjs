@@ -302,7 +302,11 @@ async function main() {
   log('reload keeps the session and the history');
 
   // Infinite scroll: 55 more messages, newest page holds 50, scrolling up loads the rest.
-  for (let i = 0; i < 55; i++) await a.send_(`bulk ${i}`);
+  // Paced at 4/s: the server allows 5 messages per second per user (05-api §3).
+  for (let i = 0; i < 55; i++) {
+    await a.send_(`bulk ${i}`);
+    await sleep(250);
+  }
   await a.waitForMessage('bulk 54', 20_000);
   await a.waitFor('all acks', `document.querySelectorAll('#message-list .pending').length === 0`, 20_000);
   await b.send('Page.reload');
@@ -317,6 +321,21 @@ async function main() {
     return ids.every((id, i) => i === 0 || id > ids[i - 1]); })()`);
   if (firstPage !== 50 || !order) throw new Error(`newest page had ${firstPage} items, ascending order: ${order}`);
   log('newest page has 50 messages; scrolling up loads older ones, in id order');
+
+  // Rate limit (T2.13): 15 messages at once -> the burst of 10 passes, the rest fail with Retry; retrying later works.
+  await sleep(2500); // let the bucket refill
+  for (let i = 0; i < 15; i++) await a.send_(`burst ${i}`);
+  await a.waitFor('rate-limited messages', `[...document.querySelectorAll('#message-list .pending.failed .status')]
+    .some(e => e.textContent.includes('Slow down'))`);
+  const failedCount = await a.eval(`document.querySelectorAll('#message-list .pending.failed').length`);
+  await sleep(2500);
+  while (await a.eval(`!!document.querySelector('#message-list .pending.failed button')`)) {
+    await a.click('#message-list .pending.failed button');
+    await sleep(300);
+  }
+  await a.waitFor('all burst messages', `document.querySelectorAll('#message-list .pending').length === 0`, 15_000);
+  await b.waitForMessage('burst 14', 15_000);
+  log(`15 messages at once: ${failedCount} refused with "Slow down" and Retry; after retrying all were delivered`);
 
   // 07-testing §10: kill the server -> "reconnecting…" -> restart -> recovers and works again.
   a.expectNetworkErrors = b.expectNetworkErrors = true;

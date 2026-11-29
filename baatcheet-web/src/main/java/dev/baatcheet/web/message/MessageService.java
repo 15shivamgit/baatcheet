@@ -8,6 +8,7 @@ import dev.baatcheet.web.dm.DmService;
 import dev.baatcheet.web.persistence.MessageRepository;
 import dev.baatcheet.web.persistence.MessageRow;
 import dev.baatcheet.web.persistence.MessageWriter;
+import dev.baatcheet.web.ratelimit.RateLimits;
 import dev.baatcheet.web.room.RoomRef;
 import dev.baatcheet.web.room.RoomService;
 import java.util.List;
@@ -42,6 +43,7 @@ public class MessageService {
   private final DmService dms;
   private final MessageWriter writer;
   private final MessageRepository history;
+  private final RateLimits limits;
   private final ApplicationEventPublisher events;
 
   public MessageService(
@@ -49,11 +51,13 @@ public class MessageService {
       DmService dms,
       MessageWriter writer,
       MessageRepository history,
+      RateLimits limits,
       ApplicationEventPublisher events) {
     this.rooms = rooms;
     this.dms = dms;
     this.writer = writer;
     this.history = history;
+    this.limits = limits;
     this.events = events;
   }
 
@@ -106,11 +110,12 @@ public class MessageService {
   /**
    * Stores a message for a room (or a DM addressed by its slug) and schedules its delivery.
    *
-   * @throws ChatException {@code E_ROOM_NOT_FOUND}, {@code E_NOT_IN_ROOM}, {@code
-   *     E_MESSAGE_INVALID}
+   * @throws ChatException {@code E_RATE_LIMITED} (5/s, burst 10, checked first), {@code
+   *     E_ROOM_NOT_FOUND}, {@code E_NOT_IN_ROOM}, {@code E_MESSAGE_INVALID}
    */
   @Transactional
   public MessageAck send(long userId, String username, String slug, SendMessage message) {
+    limits.checkChat(userId);
     return store(userId, username, rooms.memberRoom(userId, slug), message);
   }
 
@@ -122,6 +127,7 @@ public class MessageService {
    */
   @Transactional
   public MessageAck sendDirect(long userId, String username, String peer, SendMessage message) {
+    limits.checkChat(userId);
     return store(userId, username, dms.open(userId, peer), message);
   }
 

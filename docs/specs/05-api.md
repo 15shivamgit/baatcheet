@@ -146,5 +146,11 @@ participants: room endpoints answer `404` to anyone else, and `DELETE …/member
 |---|---|---|
 | `POST /auth/login` per IP + username | 5 / minute | 429 `E_RATE_LIMITED`, `Retry-After` |
 | `POST /auth/register` per IP | 10 / hour | 429 |
-| Chat messages per user (STOMP) | 5 / s, burst 10 | `ErrorEvent` on `/user/queue/errors` |
-| Other REST per user | 60 / minute | 429 |
+| Chat messages per user (STOMP) | 5 / s, burst 10 | `ErrorEvent` `E_RATE_LIMITED` (with the `clientMsgId`) on `/user/queue/errors` |
+| Other REST per user | 60 / minute | 429 `E_RATE_LIMITED`, `Retry-After` |
+
+Implemented in T2.13 with the core token bucket ("5 / minute" = 5 at once, one back every 12 s). Every login
+attempt counts, successful or not; the username is compared case-insensitively. Limits are per instance, in
+memory; idle buckets are forgotten and at most `baatcheet.rate-limits.max-tracked-keys` (100,000) buckets are
+kept per limit — beyond that new keys are refused. All values are configurable under `baatcheet.rate-limits.*`.
+The client address is the socket's remote address (Phase 3 behind Nginx: trusted `X-Forwarded-For`).

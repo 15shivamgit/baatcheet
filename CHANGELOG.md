@@ -43,6 +43,9 @@ Phase 2 (Spring Boot web chat) — see [docs/tasks/phase-2.md](docs/tasks/phase-
   endpoints and STOMP destinations; Spring's own errors (405, 415, unreadable body …) and unexpected
   failures (`500 E_INTERNAL`, no internal details) now carry `code`/`type`; STOMP handler failures and
   undecodable frames answered with the right code; the status of every error code is tested.
+- T2.13: rate limits from 05-api §3 — login 5/min per IP + username, registration 10/hour per IP, chat
+  5/s (burst 10) per user, other REST 60/min per user; `429` with `Retry-After` or an `E_RATE_LIMITED`
+  error event; memory-bounded; the core token bucket now supports slow rates.
 
 ### Fixed
 - A member removed from a room (or leaving it) kept receiving its real-time events until reconnecting;

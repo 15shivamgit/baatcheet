@@ -3,6 +3,8 @@ package dev.baatcheet.web.config;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import dev.baatcheet.web.auth.JwtProperties;
 import dev.baatcheet.web.auth.PasswordHashingProperties;
+import dev.baatcheet.web.ratelimit.RateLimits;
+import dev.baatcheet.web.ratelimit.RestRateLimitFilter;
 import java.util.Map;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -21,6 +23,7 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 
 /**
@@ -57,7 +60,7 @@ public class SecurityConfig {
   };
 
   @Bean
-  SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+  SecurityFilterChain securityFilterChain(HttpSecurity http, RateLimits limits) throws Exception {
     ProblemAuthenticationEntryPoint unauthorized = new ProblemAuthenticationEntryPoint();
     http.csrf(csrf -> csrf.disable()) // bearer tokens, no cookies (06-security §3.5)
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -79,6 +82,8 @@ public class SecurityConfig {
         .oauth2ResourceServer(
             jwt -> jwt.jwt(Customizer.withDefaults()).authenticationEntryPoint(unauthorized))
         .exceptionHandling(e -> e.authenticationEntryPoint(unauthorized))
+        // After authentication and authorization: limits authenticated API calls per user (T2.13).
+        .addFilterAfter(new RestRateLimitFilter(limits), AuthorizationFilter.class)
         .headers(headers ->
             headers
                 .contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY))

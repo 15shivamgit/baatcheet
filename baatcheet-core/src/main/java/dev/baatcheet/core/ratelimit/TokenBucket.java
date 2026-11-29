@@ -1,20 +1,21 @@
 package dev.baatcheet.core.ratelimit;
 
+import java.time.Duration;
 import java.util.Objects;
 import java.util.function.LongSupplier;
 
 /**
- * Classic token bucket: starts full with {@code burst} tokens, each message takes one, and tokens
- * come back at {@code perSecond}.
+ * Classic token bucket: starts full with {@code capacity} tokens, each message takes one, and one
+ * token comes back every refill interval ({@code 1 s / perSecond} for a {@link RateLimit}; any
+ * interval with the other constructor, e.g. 12 s for "5 per minute").
  *
- * <p>Refill is computed lazily on each call from elapsed time, in exact integer arithmetic: one
- * token every {@code 1e9 / perSecond} nanoseconds, with the remainder carried over so partial
- * intervals add up. Time comes from a monotonic nanosecond source ({@code System::nanoTime} in
- * production) rather than the wall clock, which can jump backwards when the system clock is
- * adjusted.
+ * <p>Refill is computed lazily on each call from elapsed time, in exact integer arithmetic, with
+ * the remainder carried over so partial intervals add up. Time comes from a monotonic nanosecond
+ * source ({@code System::nanoTime} in production) rather than the wall clock, which can jump
+ * backwards when the system clock is adjusted.
  *
- * <p><b>Not thread-safe.</b> Each session owns one bucket, and the chat service only uses it while
- * holding that session's lock.
+ * <p><b>Not thread-safe.</b> Callers serialize access: the chat service holds the session's lock;
+ * the web app synchronizes on the bucket.
  */
 public final class TokenBucket {
 
@@ -31,10 +32,30 @@ public final class TokenBucket {
    * @param nanoTime monotonic time source in nanoseconds, e.g. {@code System::nanoTime}
    */
   public TokenBucket(RateLimit limit, LongSupplier nanoTime) {
-    Objects.requireNonNull(limit, "limit");
+    this(
+        Objects.requireNonNull(limit, "limit").burst(),
+        Duration.ofNanos(NANOS_PER_SECOND / limit.perSecond()),
+        nanoTime);
+  }
+
+  /**
+   * A bucket for slow rates such as "5 per minute" (capacity 5, one token every 12 s).
+   *
+   * @param capacity tokens when full, at least 1
+   * @param refillInterval time to earn back one token, at least 1 ns
+   * @param nanoTime monotonic time source in nanoseconds, e.g. {@code System::nanoTime}
+   */
+  public TokenBucket(long capacity, Duration refillInterval, LongSupplier nanoTime) {
+    Objects.requireNonNull(refillInterval, "refillInterval");
     this.nanoTime = Objects.requireNonNull(nanoTime, "nanoTime");
-    this.capacity = limit.burst();
-    this.nanosPerToken = NANOS_PER_SECOND / limit.perSecond();
+    if (capacity < 1) {
+      throw new IllegalArgumentException("capacity must be >= 1");
+    }
+    if (refillInterval.isNegative() || refillInterval.isZero()) {
+      throw new IllegalArgumentException("refillInterval must be positive");
+    }
+    this.capacity = capacity;
+    this.nanosPerToken = refillInterval.toNanos();
     this.tokens = capacity;
     this.lastRefill = nanoTime.getAsLong();
   }
@@ -47,6 +68,25 @@ public final class TokenBucket {
       return true;
     }
     return false;
+  }
+
+  /**
+   * How long until {@link #tryConsume()} can succeed: zero if a token is available now. Used for
+   * {@code Retry-After} answers.
+   */
+  public Duration timeUntilNextToken() {
+    refill();
+    if (tokens > 0) {
+      return Duration.ZERO;
+    }
+    long waited = Math.max(0, nanoTime.getAsLong() - lastRefill);
+    return Duration.ofNanos(Math.max(0, nanosPerToken - waited));
+  }
+
+  /** True when the bucket is full again, i.e. forgetting it would change nothing. */
+  public boolean isFull() {
+    refill();
+    return tokens >= capacity;
   }
 
   private void refill() {

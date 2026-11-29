@@ -61,7 +61,9 @@ a phase is not done until its checklist is green (NFR-05).
 - [x] Hash with BCrypt (cost 12) through Spring Security's `DelegatingPasswordEncoder` (stores `{bcrypt}` prefix,
       allowing future algorithm upgrades, e.g. Argon2).
 - [x] Policy: 8–128 chars, no composition rules; reject the username itself as password.
-- [x] Login errors are identical for unknown user and wrong password. *(Login rate limiting: T2.13.)*
+- [x] Login errors are identical for unknown user and wrong password.
+- [x] Login rate limit: 5 attempts per minute per client IP + username, then `429` with `Retry-After`; the real
+      user from another address is not locked out. Registration: 10 per hour per IP. *(T2.13, `RateLimitIT`.)*
 - [x] Constant work for unknown users (still run a dummy hash) to avoid timing-based user enumeration.
 
 ### 3.2 JWT access tokens (ADR-008)
@@ -138,10 +140,10 @@ a phase is not done until its checklist is green (NFR-05).
 | Send 10 MB without newline | 1 | `ERR E_LINE_TOO_LONG`, server memory stable |
 | Send `\u001B[2J` inside a message | 1 | Other clients receive text without the ESC character |
 | Open 25 connections from one IP | 1 | 21st+ rejected with `E_SERVER_FULL` |
-| Flood 100 messages in 1 s | 1, 2 | ~10 accepted, rest `E_RATE_LIMITED` |
+| Flood 100 messages in 1 s | 1, 2 | ~10 accepted, rest `E_RATE_LIMITED` *(P2: `RateLimitIT.chatFlood`)* |
 | STOMP CONNECT without/with expired token | 2 | `ERROR` frame, connection closed |
 | Subscribe to a room you are not in | 2 | Subscription rejected, `E_FORBIDDEN` on errors queue |
 | SEND directly to `/topic/rooms/java` | 2 | Rejected |
 | Message `<img src=x onerror=alert(1)>` | 2 | Displayed as literal text |
-| Login with wrong password 6× in a minute | 2 | 6th → 429 |
+| Login with wrong password 6× in a minute | 2 | 6th → 429 *(`RateLimitIT.loginBruteForce`)* |
 | Read DM history of another pair | 2 | 404 |

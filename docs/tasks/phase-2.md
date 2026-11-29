@@ -47,7 +47,7 @@ has a test from [06-security §5](../specs/06-security.md#5-security-test-cases-
 | T2.10 | Message history API (keyset pagination) | M6 | ✅ 2026-11-29 |
 | T2.11 | Web UI | M6 | ✅ 2026-11-29 |
 | T2.12 | Error handling (Problem Details + STOMP errors) | M7 | ✅ 2026-11-29 |
-| T2.13 | Rate limiting | M7 | ☐ |
+| T2.13 | Rate limiting | M7 | ✅ 2026-11-29 |
 | T2.14 | Full test suite (STOMP IT, security, ArchUnit) | M7 | ☐ |
 | T2.15 | Docs update + release `v0.2.0` | M7 | ☐ |
 
@@ -334,6 +334,27 @@ real-time endpoint.
 - Reuse core `TokenBucket` per user (in-memory map with expiry, e.g. Caffeine or a scheduled cleanup) for STOMP sends;
   login/register limits per IP+username.
 - **Accept:** flood tests from 06-security §5.
+  ✅ *(`RateLimitIT` with the specified limits: 100 messages in 1 s → 10–16 acked, the rest `E_RATE_LIMITED`
+  with their `clientMsgId`, connection open; 6th wrong login → 429 + `Retry-After`; 11th registration → 429;
+  61st REST call → 429. `KeyedRateLimiterTest` (6) and new `TokenBucketTest` cases with a fake clock. The
+  browser smoke test sends 15 messages at once: 5 refused with Retry, all delivered after retrying.)*
+
+**Notes (2026-11-29):**
+- Core `TokenBucket` gained a second constructor (capacity + refill interval) for slow rates like 5/minute,
+  `timeUntilNextToken()` for `Retry-After`, and `isFull()`; the Phase 1 constructor is unchanged.
+- `ratelimit` package: `KeyedRateLimiter` (one bucket per key, map bounded by forgetting full buckets lazily
+  and a hard cap that refuses new keys — keys like "IP + username" are attacker-chosen), `RateLimits` (the four
+  limits), `RateLimitedException` (an `E_RATE_LIMITED` `ChatException` carrying the wait),
+  `RestRateLimitFilter` (in the security chain after authorization; deliberately not a bean so the servlet
+  container does not run it twice).
+- Where the checks run: login/register in `AuthController` after body validation (malformed requests do not
+  count); chat in `MessageService` before any database work, so both STOMP destinations and any future caller
+  are limited; other REST in the filter. Static files and health checks are never limited.
+- Every login attempt counts, including successful ones: a correct password from the attacker's address waits
+  too, while the owner's own address is unaffected.
+- The general test suite raises all limits (`src/test/resources/application.properties`); only `RateLimitIT`
+  uses the real values. The smoke test now paces its 55 bulk messages at 4/s.
+- Limits are per instance and in memory; Phase 3 (several instances) may move them to Redis.
 
 ## T2.14 — Full test suite
 **Refs:** [07-testing §3](../specs/07-testing-strategy.md#baatcheet-web-phase-2)

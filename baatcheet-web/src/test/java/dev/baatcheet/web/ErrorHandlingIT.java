@@ -55,8 +55,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * application/problem+json} for REST; {@code ErrorEvent}s or {@code ERROR} frames for STOMP.
  *
  * <p>Codes covered elsewhere: {@code E_MESSAGE_INVALID} over STOMP ({@code MessagingIT}), the
- * TCP-only codes ({@code TcpServerIT} and the core tests); {@code E_RATE_LIMITED} arrives with
- * T2.13. Two test-only controllers below throw on purpose.
+ * TCP-only codes ({@code TcpServerIT} and the core tests); {@code E_RATE_LIMITED} (REST 429 and
+ * STOMP) in {@code RateLimitIT}. Two test-only controllers below throw on purpose.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc

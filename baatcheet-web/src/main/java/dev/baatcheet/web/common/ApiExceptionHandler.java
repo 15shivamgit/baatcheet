@@ -2,6 +2,7 @@ package dev.baatcheet.web.common;
 
 import dev.baatcheet.core.error.ChatException;
 import dev.baatcheet.core.error.ErrorCode;
+import dev.baatcheet.web.ratelimit.RateLimitedException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.util.Comparator;
@@ -49,6 +50,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(ChatException.class)
   ProblemDetail chatRuleBroken(ChatException e) {
     return problem(e.code(), e.getMessage());
+  }
+
+  /** 429 with {@code Retry-After} in whole seconds (05-api §3). */
+  @ExceptionHandler(RateLimitedException.class)
+  ResponseEntity<ProblemDetail> rateLimited(RateLimitedException e) {
+    return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+        .header(HttpHeaders.RETRY_AFTER, Long.toString(e.retryAfterSeconds()))
+        .body(problem(e.code(), e.getMessage()));
   }
 
   /** A bug or an unavailable dependency: never echo the exception to the client. */

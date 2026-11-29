@@ -154,8 +154,9 @@ be regenerated with a search for `FR-1` in `src/test`.
 
 The two v0.2.0 items are automated by [`scripts/ui-smoke.mjs`](../../scripts/ui-smoke.mjs) (Node 22+, a local
 Chrome or Edge, PostgreSQL): two users in two tabs of a headless browser, driven through the DevTools protocol;
-it also checks infinite scroll, a message sent while offline (failed → Retry), the 360 px layout, and that there
-are no console errors or CSP violations. Last run: 2026-11-29, Edge on Windows, 13/13 steps.
+it also checks infinite scroll, the chat rate limit in the UI (15 messages at once → 5 refused with Retry), a
+message sent while offline (failed → Retry), the 360 px layout, and that there are no console errors or CSP
+violations. Last run: 2026-11-29 (T2.13), Edge on Windows, 14/14 steps.
 
 ```powershell
 .\mvnw.cmd package -DskipTests        # the script starts baatcheet-web/target/baatcheet-web.jar itself
