@@ -388,9 +388,29 @@ async function main() {
 
   // Rate limit (T2.13): 15 messages at once -> the burst of 10 passes, the rest fail with Retry; retrying later works.
   await sleep(2500); // let the bucket refill
-  for (let i = 0; i < 15; i++) await a.send_(`burst ${i}`);
-  await a.waitFor('rate-limited messages', `[...document.querySelectorAll('#message-list .pending.failed .status')]
-    .some(e => e.textContent.includes('Slow down'))`);
+  // All 15 inside the page in one go: sent one CDP call at a time, a loaded machine spreads them over
+  // seconds and the bucket refills meanwhile (seen 2026-11-30).
+  await a.eval(`(() => {
+    const input = document.getElementById('composer-input');
+    const form = document.getElementById('composer');
+    for (let i = 0; i < 15; i++) {
+      input.value = 'burst ' + i;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      form.requestSubmit();
+    }
+  })()`);
+  try {
+    await a.waitFor('rate-limited messages', `[...document.querySelectorAll('#message-list .pending.failed .status')]
+      .some(e => e.textContent.includes('Slow down'))`);
+  } catch (e) {
+    const seen = await a.eval(`JSON.stringify({
+      pending: [...document.querySelectorAll('#message-list .pending')].map(m => m.textContent.trim().replace(/\s+/g, ' ')),
+      last: [...document.querySelectorAll('#message-list .message:not(.pending) .body')].slice(-16).map(m => m.textContent),
+      banner: document.getElementById('connection-banner').hidden ? null : document.getElementById('connection-banner').textContent,
+      toasts: [...document.querySelectorAll('.toast')].map(m => m.textContent),
+    })`).catch(() => 'n/a');
+    throw new Error(`${e.message}; page: ${seen}`);
+  }
   const failedCount = await a.eval(`document.querySelectorAll('#message-list .pending.failed').length`);
   await sleep(2500);
   while (await a.eval(`!!document.querySelector('#message-list .pending.failed button')`)) {

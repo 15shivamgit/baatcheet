@@ -171,8 +171,15 @@ function presenceDot(username) {
   });
 }
 
+/** username -> highest presence version seen (T3.05): events from different instances can arrive late. */
+const presenceVersions = new Map();
+
 function onPresence(e) {
-  const { username } = e.data;
+  const { username, version } = e.data;
+  if (version !== undefined) {
+    if (version <= (presenceVersions.get(username) ?? 0)) return; // older than what we know
+    presenceVersions.set(username, version);
+  }
   rememberPresence(username, e.type === 'presence.online', e.data.lastSeenAt ?? state.presence.get(username)?.lastSeenAt ?? null);
   renderSidebar();
   const active = state.conversations.get(state.active);
@@ -825,6 +832,9 @@ const realtime = new Realtime(token, {
       await fillGaps();
     } else {
       banner('', 'ok');
+      // Subscriptions are confirmed now; anything sent while the first page of history loaded
+      // and the subscriptions were not yet registered is fetched here (T3.05).
+      await fillGaps();
     }
   },
   onDisconnected() {

@@ -34,7 +34,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * T3.04 — FR-304 / ADR-011: <b>two application instances</b> (two Spring contexts on random ports)
  * share one PostgreSQL and one Redis; a user connected to instance A receives what is sent through
  * instance B — room messages, DMs, typing, read markers — in order, and a member removed through A
- * loses the room on B too.
+ * loses the room on B too. T3.05: presence is shared, including users of a crashed instance.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisabledIfEnvironmentVariable(named = "BAATCHEET_SKIP_LINUX_CONTAINERS", matches = "true")
@@ -66,7 +66,10 @@ class RedisFanoutIT {
                   "--spring.data.redis.port=" + REDIS.getMappedPort(6379),
                   "--baatcheet.events.mode=redis",
                   "--management.health.redis.enabled=true",
-                  "--baatcheet.instance-id=" + id);
+                  "--baatcheet.instance-id=" + id,
+                  // T3.05: fast heartbeats so a crashed instance is detected within seconds
+                  "--baatcheet.presence.heartbeat-interval=500ms",
+                  "--baatcheet.presence.instance-ttl=2s");
       int port = context.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
       return new Instance(id, context, port);
     }
@@ -303,5 +306,88 @@ class RedisFanoutIT {
       assertThat(id).isGreaterThan(previous);
       previous = id;
     }
+  }
+
+  // ---- T3.05: presence across instances ----
+
+  private String profile(Instance on, String token, String username) throws Exception {
+    HttpResponse<String> response = call(on, "GET", "/api/v1/users/" + username, token, null);
+    assertThat(response.statusCode()).isEqualTo(200);
+    return response.body();
+  }
+
+  /** The next presence event about {@code username}, from a /topic/presence queue. */
+  private static String presenceOf(BlockingQueue<String> queue, String username, Duration wait)
+      throws Exception {
+    long deadline = System.nanoTime() + wait.toNanos();
+    while (System.nanoTime() < deadline) {
+      String frame = StompTestClient.next(queue, Duration.ofNanos(deadline - System.nanoTime()));
+      if (frame != null && username.equals(JsonPath.read(frame, "$.data.username"))) return frame;
+    }
+    return null;
+  }
+
+  @Test
+  @DisplayName(
+      "FR-302/T3.05: online on A is online on B; one tab per instance, closing one keeps it")
+  void presenceCrossesInstances() throws Exception {
+    User watcher = register(b, "watcher");
+    User alice = register(a, "alice");
+    StompTestClient onB = stompOn(b);
+    BlockingQueue<String> presence =
+        onB.topic(onB.connect(watcher.token()), StompDestinations.PRESENCE);
+
+    StompSession tabOnA = stompOn(a).connect(alice.token());
+    String online = presenceOf(presence, alice.name(), StompTestClient.WAIT);
+    assertThat(online).contains("presence.online");
+    assertThat(((Number) JsonPath.read(online, "$.data.version")).longValue()).isPositive();
+    assertThat((boolean) JsonPath.read(profile(b, watcher.token(), alice.name()), "$.online"))
+        .as("instance B sees a user connected to A")
+        .isTrue();
+
+    StompSession tabOnB = onB.connect(alice.token());
+    tabOnA.disconnect();
+    assertThat(presenceOf(presence, alice.name(), StompTestClient.QUIET))
+        .as("still connected on B")
+        .isNull();
+    tabOnB.disconnect();
+    String offline = presenceOf(presence, alice.name(), StompTestClient.WAIT);
+    assertThat(offline).contains("presence.offline");
+    String seen = profile(a, watcher.token(), alice.name());
+    assertThat((boolean) JsonPath.read(seen, "$.online")).isFalse();
+    assertThat(JsonPath.<String>read(seen, "$.lastSeenAt"))
+        .isEqualTo(JsonPath.<String>read(offline, "$.data.lastSeenAt"));
+  }
+
+  @Test
+  @DisplayName("T3.05: the users of a crashed instance (no heartbeat) go offline within seconds")
+  void crashedInstanceIsRepaired() throws Exception {
+    User watcher = register(b, "watcher");
+    User ghostUser = register(a, "ghost");
+    long id =
+        a.context()
+            .getBean(dev.baatcheet.web.persistence.UserRepository.class)
+            .findByUsernameKey(ghostUser.name().toLowerCase(Locale.ROOT))
+            .orElseThrow()
+            .getId();
+    // Listen first: a live instance repairs within half a second of the keys appearing.
+    StompTestClient onB = stompOn(b);
+    BlockingQueue<String> presence =
+        onB.topic(onB.connect(watcher.token()), StompDestinations.PRESENCE);
+    // A session that belonged to an instance which died without telling anyone.
+    var redis = a.context().getBean(org.springframework.data.redis.core.StringRedisTemplate.class);
+    // (The instance is registered last: a repair in between must not see it without sessions.)
+    redis.opsForSet().add("presence:user:" + id, "crashed-app|s1");
+    redis
+        .opsForSet()
+        .add("presence:inst-sessions:crashed-app", id + "|" + ghostUser.name() + "|s1");
+    redis.opsForSet().add("presence:instances", "crashed-app");
+
+    String offline = presenceOf(presence, ghostUser.name(), Duration.ofSeconds(10));
+
+    assertThat(offline).as("repaired by a live instance").contains("presence.offline");
+    assertThat((boolean) JsonPath.read(profile(b, watcher.token(), ghostUser.name()), "$.online"))
+        .isFalse();
+    assertThat(redis.opsForSet().isMember("presence:instances", "crashed-app")).isFalse();
   }
 }

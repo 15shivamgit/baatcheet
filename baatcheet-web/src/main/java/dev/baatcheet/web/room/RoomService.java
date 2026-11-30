@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -224,14 +225,16 @@ public class RoomService {
     if (!members.isMember(room.getId(), userId)) {
       throw new ChatException(ErrorCode.E_NOT_IN_ROOM, "You are not a member of " + room.getSlug());
     }
-    return members.findMemberRows(room.getId()).stream()
+    List<MemberRow> rows = members.findMemberRows(room.getId());
+    Set<Long> online = presence.onlineAmong(rows.stream().map(MemberRow::userId).toList());
+    return rows.stream()
         .map(row ->
             new MemberDto(
                 row.username(),
                 row.displayName() != null ? row.displayName() : row.username(),
                 row.role().name(),
                 row.joinedAt(),
-                presence.isOnline(row.userId()),
+                online.contains(row.userId()),
                 row.lastSeenAt()))
         .toList();
   }

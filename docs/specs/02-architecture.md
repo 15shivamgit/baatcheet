@@ -355,6 +355,12 @@ because history is in PostgreSQL — on reconnect the client re-fetches messages
   `presence.offline` and stores `last_seen_at`.
 - Each instance refreshes its keys every 30 s (TTL 90 s), so a crashed instance's users time out automatically.
   Details in [03-data-model §5](03-data-model.md#5-phase-3--redis-keys-and-channels).
+- *Several instances (T3.05, implemented):* `PresenceService` sits on a `PresenceStore` port — `LocalPresenceStore`
+  (local mode) or `RedisPresenceStore` (redis mode). Redis keeps a **set** of sessions per user; add/remove and the
+  "first/last session" decision run in one Lua script, which also bumps a per-user `version`. Each instance writes
+  its heartbeat every 30 s (TTL 90 s) and repairs: sessions of instances without a heartbeat are removed and their
+  users reported offline. Events carry the `version`; clients ignore older ones, since transitions decided on
+  different instances can be delivered out of order.
 - *Single instance (T3.02, implemented):* `PresenceTracker` (realtime) turns `SessionConnectedEvent` /
   `SessionDisconnectEvent` into calls to `PresenceService`, which keeps a **set of session ids per user** (Spring
   may report one disconnect twice) in memory. Going offline: remove the last session → store `last_seen_at` →

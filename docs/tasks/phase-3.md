@@ -34,7 +34,7 @@ behind Nginx sharing Redis and PostgreSQL, observable with metrics, load-tested 
 | T3.02 | Presence (single instance) | M8 | ✅ 2026-11-30 |
 | T3.03 | Read markers + unread counts | M8 | ✅ 2026-11-30 |
 | T3.04 | Redis cross-instance fan-out | M8 | ✅ 2026-11-30 |
-| T3.05 | Presence in Redis (multi-instance) | M8 | ☐ |
+| T3.05 | Presence in Redis (multi-instance) | M8 | ✅ 2026-11-30 |
 | T3.06 | Distributed rate limiting | M8 | ☐ |
 | T3.07 | Dockerfile + Docker Compose stack | M9 | ☐ |
 | T3.08 | Nginx reverse proxy (WebSocket + TLS) | M9 | ☐ |
@@ -161,6 +161,35 @@ behind Nginx sharing Redis and PostgreSQL, observable with metrics, load-tested 
   that DECRs users whose instance keys expired (crashed instance).
 - **Accept:** IT kills one context → its users go offline within ~90 s.
 
+  ✅ *(`RedisFanoutIT` presence tests: online on A seen by B, one tab per instance, crashed instance repaired;
+  `PresenceServiceTest` incl. versions and 200 concurrent tabs.)*
+
+**Notes (2026-11-30):**
+- `PresenceStore` port: `LocalPresenceStore` (local mode, the T3.02 logic) and `RedisPresenceStore` (redis
+  mode). Keys in 03-data-model §5. A **set** per user instead of the planned INCR/DECR counter (a repeated
+  disconnect must not count twice — T3.02's lesson); the add/remove + "first/last session" decision is one Lua
+  script, so two instances can never both decide.
+- **Versions:** every transition bumps `presence:version:{userId}`; the event is published only if that version is
+  still current, and carries it. Across instances events can still arrive out of order; the UI ignores a version
+  lower than the newest seen. `PresenceServiceTest` now checks what a client ends up with: the newest event says
+  offline.
+- **Crashed instances:** heartbeat key per instance (TTL 90 s, refresh 30 s, `baatcheet.presence.*`); on each
+  heartbeat every instance removes the sessions of instances without one and publishes their users' offline
+  events (`crashedInstanceIsRepaired` writes such orphaned keys and waits for the repair). *Deviation from the
+  accept line:* the test does not kill a context — closing one in the same JVM is a graceful shutdown that sends
+  every disconnect, not a crash; writing the keys a crashed instance leaves behind tests the repair exactly. The
+  real "kill an instance" check belongs to the Docker stack (T3.07/T3.11).
+- Member and DM lists ask the store once per list (`onlineAmong`, a Redis pipeline), not once per row.
+- Presence is best effort: if Redis is down, the failure is logged and the connection works on.
+- **P-26 done — the flaky smoke step explained and fixed.** The state dump added in T3.01 showed it: after the
+  restart bob's retried message was stored, but alice had it neither live nor from her gap fill. Her
+  subscriptions had not been registered yet when it was broadcast, and her gap fill had already run. Now the
+  client subscribes with `receipt` headers, `SubscriptionReceipts` answers each one once the broker (or the
+  user-destination handler) has registered it, and the gap fill runs only after all receipts (5 s fallback) — also
+  on the first connect, which had the same window. `StompIT.subscriptionReceipts` checks receipts for a room topic
+  and a user queue, and none for a refused subscription.
+- Two test races fixed on the way: the crash test listened only after writing the orphaned keys, and registered
+  the crashed instance before its sessions (a repair in between dropped it).
 ## T3.06 — Distributed rate limiting
 **Refs:** [03-data-model §5](../specs/03-data-model.md#5-phase-3--redis-keys-and-channels), [05-api §3](../specs/05-api.md#3-rate-limits)
 - Fixed-window counter in Redis (`INCR` + `EXPIRE` in one Lua script or `MULTI`), used when `events.mode=redis`;

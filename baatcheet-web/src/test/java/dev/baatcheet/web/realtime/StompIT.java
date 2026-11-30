@@ -326,4 +326,49 @@ class StompIT {
     }
     assertThat(session.isConnected()).isFalse();
   }
+
+  @Test
+  @DisplayName(
+      "T3.05: a SUBSCRIBE with a receipt header is confirmed once registered; refused ones are not")
+  void subscriptionReceipts() throws Exception {
+    String aliceName = TestUsers.newName("alice");
+    String alice = TestUsers.register(mvc, aliceName);
+    String slug = createRoom(alice, "PUBLIC");
+    String owner = TestUsers.register(mvc, TestUsers.newName("owner"));
+    String privateSlug = createRoom(owner, "PRIVATE");
+    StompSession session = connect(alice, new Probe());
+    BlockingQueue<String> confirmed = new LinkedBlockingQueue<>();
+
+    for (String destination :
+        List.of(
+            StompDestinations.roomTopic(slug),
+            "/user/queue/dm",
+            StompDestinations.roomTopic(privateSlug))) {
+      StompHeaders headers = new StompHeaders();
+      headers.setDestination(destination);
+      headers.setReceipt("r-" + destination);
+      session
+          .subscribe(
+              headers,
+              new StompFrameHandler() {
+                @Override
+                public Type getPayloadType(StompHeaders frame) {
+                  return byte[].class;
+                }
+
+                @Override
+                public void handleFrame(StompHeaders frame, Object payload) {}
+              })
+          .addReceiptTask(() -> confirmed.add(destination));
+    }
+
+    List<String> got = new ArrayList<>();
+    for (String d; (d = confirmed.poll(2, TimeUnit.SECONDS)) != null; ) {
+      got.add(d);
+    }
+    assertThat(got)
+        .containsExactlyInAnyOrder(StompDestinations.roomTopic(slug), "/user/queue/dm")
+        .as("the refused private room gets no receipt")
+        .doesNotContain(StompDestinations.roomTopic(privateSlug));
+  }
 }

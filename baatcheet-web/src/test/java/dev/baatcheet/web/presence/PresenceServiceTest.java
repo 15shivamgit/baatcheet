@@ -28,6 +28,7 @@ class PresenceServiceTest {
   private final UserRepository users = mock(UserRepository.class);
   private final PresenceService presence =
       new PresenceService(
+          new LocalPresenceStore(),
           users,
           event -> {
             synchronized (events) {
@@ -58,7 +59,7 @@ class PresenceServiceTest {
     Instant ms = Instant.parse("2026-11-30T10:15:30.123Z");
     assertThat(presence.isOnline(1)).isFalse();
     assertThat(events).hasSize(2);
-    assertThat(events.get(1)).isEqualTo(new PresenceChanged("alice", false, ms, ms));
+    assertThat(events.get(1)).isEqualTo(new PresenceChanged("alice", false, ms, ms, 2));
     verify(users).updateLastSeen(1, ms);
   }
 
@@ -76,6 +77,16 @@ class PresenceServiceTest {
   }
 
   @Test
+  @DisplayName("T3.05: events carry increasing versions: online 1, offline 2, online 3")
+  void versions() {
+    presence.connected(1, "alice", "s1");
+    presence.disconnected(1, "alice", "s1");
+    presence.connected(1, "alice", "s2");
+    assertThat(events).extracting(PresenceChanged::version).containsExactly(1L, 2L, 3L);
+    assertThat(events).extracting(PresenceChanged::online).containsExactly(true, false, true);
+  }
+
+  @Test
   @DisplayName("a failing last-seen write does not break presence (e.g. during shutdown)")
   void lastSeenFailureIsTolerated() {
     when(users.updateLastSeen(1, Instant.parse("2026-11-30T10:15:30.123Z")))
@@ -87,8 +98,7 @@ class PresenceServiceTest {
   }
 
   @Test
-  @DisplayName(
-      "concurrent connects and disconnects of many tabs end offline; no offline twice in a row")
+  @DisplayName("200 tabs connecting and closing at once: the newest event says offline")
   void concurrentSessions() throws Exception {
     int tabs = 200;
     CountDownLatch start = new CountDownLatch(1);
@@ -107,14 +117,13 @@ class PresenceServiceTest {
       assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
     }
     assertThat(presence.isOnline(1)).isFalse();
-    // Starts online, ends offline, never two "offline" in a row (a quick reconnect may repeat
-    // "online", which clients treat as a no-op).
-    assertThat(events.getFirst().online()).isTrue();
-    assertThat(events.getLast().online()).isFalse();
-    for (int i = 1; i < events.size(); i++) {
-      if (!events.get(i).online()) {
-        assertThat(events.get(i - 1).online()).as("event %d follows an online", i).isTrue();
-      }
-    }
+    // What a client ends up with: it keeps the event with the highest version (T3.05). That one
+    // must say "offline", and versions are never reused.
+    PresenceChanged newest =
+        events.stream()
+            .max(java.util.Comparator.comparingLong(PresenceChanged::version))
+            .orElseThrow();
+    assertThat(newest.online()).isFalse();
+    assertThat(events).extracting(PresenceChanged::version).doesNotHaveDuplicates();
   }
 }

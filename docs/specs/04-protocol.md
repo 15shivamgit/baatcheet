@@ -219,14 +219,16 @@ All server → client events use the **event envelope** from
 | `member.joined` | `{ username, displayName }` |
 | `member.left` | `{ username, reason }` |
 | `typing` | `{ username, typing }` (`typing:false` sent explicitly on message send) |
-| `presence.online` | `{ username }` — first open session of the user (T3.02); envelope `room` is `null` |
-| `presence.offline` | `{ username, lastSeenAt }` — last session closed (also when the socket just drops); `last_seen_at` is stored before the event is sent |
+| `presence.online` | `{ username, version }` — first open session of the user (T3.02); envelope `room` is `null`; ignore a `version` lower than the last one seen for that user (T3.05) |
+| `presence.offline` | `{ username, lastSeenAt, version }` — last session closed (also when the socket just drops); `last_seen_at` is stored before the event is sent |
 | `read.updated` | `{ room, lastReadMessageId }` |
 
 ### 3.4 Client behaviour rules
 
-1. On connect/reconnect: subscribe to all joined rooms + user queues, then fetch history **newer than** the last
-   message id the UI has (`GET /api/v1/rooms/{slug}/messages?after=<id>`) to fill any gap.
+1. On connect/reconnect: subscribe to all joined rooms + user queues **with a `receipt` header**, wait until the
+   server has confirmed them (`RECEIPT` frames, T3.05; at most 5 s), then fetch history **newer than** the last
+   message id the UI has (`GET /api/v1/rooms/{slug}/messages?after=<id>`) to fill any gap. Without the wait, a
+   message committed while the subscriptions were still being registered was missed entirely (seen under load).
 2. Insert messages in ascending `id` order; drop duplicates by `id` (events can arrive twice after reconnect).
 3. Show a sent message immediately as *pending* (keyed by `clientMsgId`); replace it on ack; mark failed after
    10 s with no ack and offer *retry* (same `clientMsgId` → no duplicate).

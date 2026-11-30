@@ -19,6 +19,12 @@ Phase 3 (scale and polish) — see [docs/tasks/phase-3.md](docs/tasks/phase-3.md
   room marks its history as read; the marker only moves forward and only to a message of that room.
 - T3.04: several instances — with the Spring profile `redis`, every real-time event travels through the Redis
   channel `baatcheet:events` to all instances (rooms, DMs, typing, read markers, presence, revocations), in order.
+- T3.05: presence across instances — kept in Redis (atomic Lua scripts, a session set per user), users of a
+  crashed instance go offline within 90 s, events carry versions so late ones are ignored.
+
+### Fixed
+- After a reconnect (or on the first connect) a message sent while the subscriptions were still being registered
+  could be missed entirely; the client now waits for subscription receipts before fetching what it missed.
 
 ## [0.2.0] - 2026-11-30
 

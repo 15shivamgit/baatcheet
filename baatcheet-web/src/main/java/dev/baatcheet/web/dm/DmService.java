@@ -24,6 +24,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -114,6 +115,8 @@ public class DmService {
     Map<Long, Long> unread =
         members.countUnread(userId, ids).stream()
             .collect(Collectors.toMap(UnreadCount::roomId, UnreadCount::unread));
+    Set<Long> online =
+        presence.onlineAmong(peers.values().stream().map(MemberPeer::userId).toList());
     return found.stream()
         .map(room -> {
           MemberPeer peer = peers.get(room.getId());
@@ -123,7 +126,7 @@ public class DmService {
                   : new PeerDto(
                       peer.username(),
                       displayName(peer.username(), peer.displayName()),
-                      presence.isOnline(peer.userId()),
+                      online.contains(peer.userId()),
                       peer.lastSeenAt());
           return dto(room.getSlug(), unread.getOrDefault(room.getId(), 0L), dtoPeer);
         })

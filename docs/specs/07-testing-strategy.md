@@ -169,6 +169,7 @@ be regenerated with a search for `FR-1` in `src/test`.
 | FR-301 (P3) | `TypingIT` (members only, throttle, DMs, errors); smoke test step "typing" (expiry ~5 s, texts) |
 | FR-304 (P3) | `RedisFanoutIT`: two application contexts sharing PostgreSQL and Redis containers |
 | FR-303 (P3) | `ReadMarkerIT` (forward only, own messages, join, invalid ids, `read.updated`, DMs); smoke test step "read markers" |
+| FR-302 (P3, several instances) | `RedisFanoutIT.presenceCrossesInstances`, `.crashedInstanceIsRepaired`, `PresenceServiceTest.versions` |
 | FR-302 (P3, single instance) | `PresenceIT` (two tabs, dropped socket, DTOs), `PresenceServiceTest` (incl. 200 concurrent tabs); smoke test step "presence" |
 
 ## 10. Manual test checklist (before each release)

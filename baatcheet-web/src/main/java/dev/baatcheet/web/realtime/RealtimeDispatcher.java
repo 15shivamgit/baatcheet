@@ -74,13 +74,13 @@ public class RealtimeDispatcher {
                 instance.value(),
                 null,
                 p.at(),
-                new RealtimeEvent.PresenceOnline(p.username()))
+                new RealtimeEvent.PresenceOnline(p.username(), p.version()))
             : RealtimeEvent.of(
                 PRESENCE_OFFLINE,
                 instance.value(),
                 null,
                 p.at(),
-                new RealtimeEvent.PresenceOffline(p.username(), p.lastSeenAt())));
+                new RealtimeEvent.PresenceOffline(p.username(), p.lastSeenAt(), p.version())));
   }
 
   /** T3.01: typing is never stored and never part of a transaction: delivered at once. */

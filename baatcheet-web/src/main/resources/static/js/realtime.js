@@ -35,6 +35,7 @@ export class Realtime {
   #rooms = new Map(); // slug -> { messages: boolean }
   #roomSubscriptions = new Map();
   #attempt = 0; // 0: first connection, no waiting
+  #receiptSeq = 0;
 
   /**
    * @param {string} token access token
@@ -122,27 +123,40 @@ export class Realtime {
     this.#attempt += 1;
   }
 
+  /**
+   * Subscribes with a receipt header; the promise resolves when the server confirms that the
+   * subscription is registered (T3.05) — only then can a gap fill not miss anything.
+   */
+  #subscribe(destination, handler, receipts) {
+    const id = `sub-${++this.#receiptSeq}`;
+    receipts.push(new Promise((resolve) => this.#client.watchForReceipt(id, resolve)));
+    return this.#client.subscribe(destination, parsing(handler), { receipt: id });
+  }
+
   #connected() {
     this.#attempt = 1; // the next disconnect waits about 1 s before the first retry
     this.#roomSubscriptions.clear();
-    this.#client.subscribe('/user/queue/acks', parsing(this.#handlers.onAck));
-    this.#client.subscribe('/user/queue/errors', parsing(this.#handlers.onError));
-    this.#client.subscribe('/user/queue/dm', parsing(this.#handlers.onEvent));
-    this.#client.subscribe('/topic/presence', parsing(this.#handlers.onPresence));
-    this.#client.subscribe('/user/queue/notifications', parsing(this.#handlers.onNotification));
-    for (const slug of this.#rooms.keys()) this.#subscribeRoom(slug);
-    this.#handlers.onConnected();
+    const receipts = [];
+    this.#subscribe('/user/queue/acks', this.#handlers.onAck, receipts);
+    this.#subscribe('/user/queue/errors', this.#handlers.onError, receipts);
+    this.#subscribe('/user/queue/dm', this.#handlers.onEvent, receipts);
+    this.#subscribe('/topic/presence', this.#handlers.onPresence, receipts);
+    this.#subscribe('/user/queue/notifications', this.#handlers.onNotification, receipts);
+    for (const slug of this.#rooms.keys()) this.#subscribeRoom(slug, receipts);
+    // Report "connected" once every subscription is registered (or after 5 s, whatever happens).
+    const timeout = new Promise((resolve) => setTimeout(resolve, 5000));
+    void Promise.race([Promise.all(receipts), timeout]).then(() => {
+      if (this.connected) this.#handlers.onConnected();
+    });
   }
 
-  #subscribeRoom(slug) {
+  #subscribeRoom(slug, receipts = []) {
     if (this.#roomSubscriptions.has(slug)) return;
     const subscriptions = [
-      this.#client.subscribe(`/topic/rooms/${slug}/typing`, parsing(this.#handlers.onTyping)),
+      this.#subscribe(`/topic/rooms/${slug}/typing`, this.#handlers.onTyping, receipts),
     ];
     if (this.#rooms.get(slug)?.messages) {
-      subscriptions.push(
-        this.#client.subscribe(`/topic/rooms/${slug}`, parsing(this.#handlers.onEvent)),
-      );
+      subscriptions.push(this.#subscribe(`/topic/rooms/${slug}`, this.#handlers.onEvent, receipts));
     }
     this.#roomSubscriptions.set(slug, subscriptions);
   }

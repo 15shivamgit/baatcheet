@@ -4,6 +4,7 @@ import dev.baatcheet.web.realtime.StompAuthInterceptor;
 import dev.baatcheet.web.realtime.StompDestinations;
 import dev.baatcheet.web.realtime.StompErrorHandler;
 import dev.baatcheet.web.realtime.SubscriptionGuard;
+import dev.baatcheet.web.realtime.SubscriptionReceipts;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -43,11 +44,17 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
   private final CorsProperties cors;
   private final StompAuthInterceptor auth;
   private final SubscriptionGuard guard;
+  private final SubscriptionReceipts receipts;
 
-  public WebSocketConfig(CorsProperties cors, StompAuthInterceptor auth, SubscriptionGuard guard) {
+  public WebSocketConfig(
+      CorsProperties cors,
+      StompAuthInterceptor auth,
+      SubscriptionGuard guard,
+      SubscriptionReceipts receipts) {
     this.cors = cors;
     this.auth = auth;
     this.guard = guard;
+    this.receipts = receipts;
   }
 
   @Override
@@ -80,7 +87,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
   @Override
   public void configureClientInboundChannel(ChannelRegistration registration) {
-    registration.interceptors(auth, guard); // order matters: authenticate, then authorize
+    // Order matters: authenticate, authorize, then confirm registered subscriptions (T3.05).
+    registration.interceptors(auth, guard, receipts);
   }
 
   @Bean

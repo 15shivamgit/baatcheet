@@ -232,8 +232,11 @@ GROUP BY rm.room_id;
 | Key / channel | Type | Value | TTL | Purpose |
 |---|---|---|---|---|
 | `baatcheet:events` | Pub/Sub channel | JSON event envelope (below) | — | Cross-instance fan-out (FR-304) |
-| `presence:conn:{username}` | String (integer) | number of live sessions of the user across instances | none (managed by INCR/DECR + repair job) | Online if > 0 (FR-302) |
-| `presence:inst:{instanceId}:{sessionId}` | String | username | 90 s, refreshed every 30 s | Detect sessions of crashed instances; repair job DECRs orphaned users |
+| `presence:user:{userId}` | Set | `instanceId\|sessionId` of every open session | none | Online while not empty (FR-302). *As built in T3.05: a set instead of the planned INCR/DECR counter, so a repeated disconnect report is harmless.* |
+| `presence:version:{userId}` | String (integer) | transition counter, sent as `version` in `presence.*` events | none | Clients drop stale presence events |
+| `presence:inst:{instanceId}` | String | `1` | 90 s, refreshed every 30 s | Heartbeat; missing = instance crashed |
+| `presence:inst-sessions:{instanceId}` | Set | `userId\|username\|sessionId` | none | Find a crashed instance's sessions; every live instance repairs them on its heartbeat |
+| `presence:instances` | Set | instance ids | none | Instances to check during repair |
 | `typing:{roomSlug}:{username}` | String | `1` | 5 s | Optional server-side typing throttle (FR-301) |
 | `ratelimit:{username}` | String (integer) | messages in current 1-second window | 2 s | Distributed rate limit (T3.06) |
 

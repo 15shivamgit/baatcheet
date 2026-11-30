@@ -54,10 +54,10 @@ public record RealtimeEvent(
   public record ReadUpdated(String room, long lastReadMessageId) {}
 
   /** {@code data} of {@code presence.online} (T3.02). */
-  public record PresenceOnline(String username) {}
+  public record PresenceOnline(String username, long version) {}
 
   /** {@code data} of {@code presence.offline} (T3.02). */
-  public record PresenceOffline(String username, Instant lastSeenAt) {}
+  public record PresenceOffline(String username, Instant lastSeenAt, long version) {}
 
   public static RealtimeEvent of(
       String type, String origin, String room, Instant occurredAt, Object data) {
