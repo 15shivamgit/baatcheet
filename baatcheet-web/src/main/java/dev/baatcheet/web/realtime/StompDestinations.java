@@ -28,6 +28,9 @@ public final class StompDestinations {
   /** DM events (ADR-010): delivered per user, not on a topic. */
   public static final String USER_DM = "/queue/dm";
 
+  /** Per-user notifications, e.g. {@code read.updated} (T3.03). */
+  public static final String USER_NOTIFICATIONS = "/queue/notifications";
+
   private static final Pattern ROOM_TOPIC =
       Pattern.compile("/topic/rooms/([a-z0-9][a-z0-9-]{1,79})(/typing)?");
 

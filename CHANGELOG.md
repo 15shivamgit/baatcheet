@@ -14,6 +14,9 @@ Phase 3 (scale and polish) — see [docs/tasks/phase-3.md](docs/tasks/phase-3.md
 - T3.02: presence — green dots and "last seen" for DM partners and room members, live via
   `/topic/presence`; online while any tab is connected; `online` / `lastSeenAt` in user and member DTOs, `peer`
   in DM entries.
+- T3.03: read markers and unread counts — badges come from the server (survive reloads, same on every
+  device), opening a conversation marks it read, other tabs clear the badge live (`read.updated`); joining a
+  room marks its history as read; the marker only moves forward and only to a message of that room.
 
 ## [0.2.0] - 2026-11-30
 

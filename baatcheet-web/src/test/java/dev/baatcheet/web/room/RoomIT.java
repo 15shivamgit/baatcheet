@@ -213,7 +213,7 @@ class RoomIT {
 
       org.assertj.core.api.Assertions.assertThat(withTwelveRooms)
           .isEqualTo(withOneRoom)
-          .isLessThanOrEqualTo(3); // rooms, member counts, caller's memberships
+          .isLessThanOrEqualTo(4); // rooms, member counts, caller's memberships, unread counts
     }
 
     private long statementsFor(String token) throws Exception {

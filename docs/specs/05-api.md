@@ -88,7 +88,7 @@ Login failure always returns `401 E_UNAUTHORIZED` with the same message for unkn
 {
   "slug": "java", "name": "Java", "description": "All things JVM", "type": "PUBLIC",
   "memberCount": 12, "joined": true, "role": "MEMBER",
-  "unreadCount": 3,                 // Phase 3 (FR-303), 0 before that
+  "unreadCount": 3,                 // messages by others after the read marker (T3.03); joining marks history as read
   "lastMessage": { "id": 2001, "sender": "bob", "preview": "see you", "createdAt": "…" },  // planned; not returned yet
   "peer": null                      // DMs only: { "username", "displayName", "online", "lastSeenAt" } (T3.02)
 }
@@ -133,7 +133,7 @@ participants: room endpoints answer `404` to anyone else, and `DELETE …/member
 
 | Method & path | Request | Response | FR |
 |---|---|---|---|
-| `PUT /api/v1/rooms/{slug}/read` | `{ "lastReadMessageId": 2001 }` | `204` (marker only moves forward) | FR-303 |
+| `PUT /api/v1/rooms/{slug}/read` | `{ "lastReadMessageId": 2001 }` | `204` (marker only moves forward); `400 E_BAD_ARGS` if the id is not a message of this room; members only | FR-303 |
 
 ### 2.6 Operations
 

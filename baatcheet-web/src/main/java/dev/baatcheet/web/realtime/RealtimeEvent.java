@@ -50,6 +50,9 @@ public record RealtimeEvent(
   /** {@code data} of {@code typing} (T3.01). */
   public record Typing(String username, boolean typing) {}
 
+  /** {@code data} of {@code read.updated} (T3.03). */
+  public record ReadUpdated(String room, long lastReadMessageId) {}
+
   /** {@code data} of {@code presence.online} (T3.02). */
   public record PresenceOnline(String username) {}
 

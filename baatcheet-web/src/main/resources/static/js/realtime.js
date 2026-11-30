@@ -39,8 +39,8 @@ export class Realtime {
   /**
    * @param {string} token access token
    * @param {object} handlers onConnected(), onDisconnected(), onReconnecting(delayMs),
-   *   onEvent(envelope), onTyping(envelope), onPresence(envelope), onAck(ack), onError(errorEvent),
-   *   onUnauthorized()
+   *   onEvent(envelope), onTyping(envelope), onPresence(envelope), onNotification(envelope),
+   *   onAck(ack), onError(errorEvent), onUnauthorized()
    */
   constructor(token, handlers) {
     this.#handlers = handlers;
@@ -88,6 +88,11 @@ export class Realtime {
     this.#roomSubscriptions.delete(slug);
   }
 
+  /** T3.03: "I have read up to message N"; false if not connected. */
+  sendReadMarker(slug, lastReadMessageId) {
+    return this.#publish(`/app/rooms/${slug}/read`, { lastReadMessageId });
+  }
+
   /** T3.01: "I am (not) typing" in a room or DM; false if not connected. */
   sendTyping(slug, typing) {
     return this.#publish(`/app/rooms/${slug}/typing`, { typing });
@@ -124,6 +129,7 @@ export class Realtime {
     this.#client.subscribe('/user/queue/errors', parsing(this.#handlers.onError));
     this.#client.subscribe('/user/queue/dm', parsing(this.#handlers.onEvent));
     this.#client.subscribe('/topic/presence', parsing(this.#handlers.onPresence));
+    this.#client.subscribe('/user/queue/notifications', parsing(this.#handlers.onNotification));
     for (const slug of this.#rooms.keys()) this.#subscribeRoom(slug);
     this.#handlers.onConnected();
   }

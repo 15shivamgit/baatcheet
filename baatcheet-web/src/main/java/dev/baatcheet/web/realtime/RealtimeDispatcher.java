@@ -1,6 +1,7 @@
 package dev.baatcheet.web.realtime;
 
 import dev.baatcheet.web.message.MessageStored;
+import dev.baatcheet.web.message.ReadMarkerMoved;
 import dev.baatcheet.web.message.TypingChanged;
 import dev.baatcheet.web.presence.PresenceChanged;
 import dev.baatcheet.web.room.MembershipChanged;
@@ -26,6 +27,7 @@ public class RealtimeDispatcher {
   static final String TYPING = "typing";
   static final String PRESENCE_ONLINE = "presence.online";
   static final String PRESENCE_OFFLINE = "presence.offline";
+  static final String READ_UPDATED = "read.updated";
 
   private final EventPublisher publisher;
   private final InstanceId instance;
@@ -50,6 +52,19 @@ public class RealtimeDispatcher {
     } else {
       publisher.toRoom(m.slug(), event);
     }
+  }
+
+  /** T3.03: the user's other sessions clear the badge of that room. */
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+  public void readMarkerMoved(ReadMarkerMoved r) {
+    publisher.toNotifications(
+        r.username(),
+        RealtimeEvent.of(
+            READ_UPDATED,
+            instance.value(),
+            r.slug(),
+            r.at(),
+            new RealtimeEvent.ReadUpdated(r.slug(), r.lastReadMessageId())));
   }
 
   /** T3.02: presence of one user, for everyone (04-protocol §3.2: any authenticated user). */

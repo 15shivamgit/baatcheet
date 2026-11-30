@@ -11,6 +11,7 @@ import dev.baatcheet.web.persistence.RoomMemberRepository;
 import dev.baatcheet.web.persistence.RoomRepository;
 import dev.baatcheet.web.persistence.RoomType;
 import dev.baatcheet.web.persistence.RoomWriter;
+import dev.baatcheet.web.persistence.UnreadCount;
 import dev.baatcheet.web.persistence.UserEntity;
 import dev.baatcheet.web.persistence.UserRepository;
 import dev.baatcheet.web.presence.PresenceService;
@@ -89,6 +90,7 @@ public class DmService {
     UserEntity peer = user(peerName);
     return dto(
         room.slug(),
+        unreadIn(userId, room.id()),
         new PeerDto(
             peer.getUsername(),
             displayName(peer.getUsername(), peer.getDisplayName()),
@@ -96,16 +98,22 @@ public class DmService {
             peer.getLastSeenAt()));
   }
 
-  /** {@code GET /api/v1/dm}: the caller's DMs, sorted by the peer's name. Two queries in total. */
+  /**
+   * {@code GET /api/v1/dm}: the caller's DMs, sorted by the peer's name. Three queries in total.
+   */
   @Transactional(readOnly = true)
   public List<RoomDto> list(long userId) {
     List<RoomEntity> found = rooms.findJoined(userId, List.of(RoomType.DIRECT));
     if (found.isEmpty()) {
       return List.of();
     }
+    List<Long> ids = found.stream().map(RoomEntity::getId).toList();
     Map<Long, MemberPeer> peers =
-        members.findPeers(found.stream().map(RoomEntity::getId).toList(), userId).stream()
+        members.findPeers(ids, userId).stream()
             .collect(Collectors.toMap(MemberPeer::roomId, Function.identity(), (a, b) -> a));
+    Map<Long, Long> unread =
+        members.countUnread(userId, ids).stream()
+            .collect(Collectors.toMap(UnreadCount::roomId, UnreadCount::unread));
     return found.stream()
         .map(room -> {
           MemberPeer peer = peers.get(room.getId());
@@ -117,7 +125,7 @@ public class DmService {
                       displayName(peer.username(), peer.displayName()),
                       presence.isOnline(peer.userId()),
                       peer.lastSeenAt());
-          return dto(room.getSlug(), dtoPeer);
+          return dto(room.getSlug(), unread.getOrDefault(room.getId(), 0L), dtoPeer);
         })
         .sorted(
             Comparator.comparing((RoomDto dto) -> dto.name().toLowerCase(Locale.ROOT))
@@ -130,10 +138,16 @@ public class DmService {
   }
 
   /** A DM as a {@link RoomDto}: named after the peer, who is also given as {@code peer}. */
-  private static RoomDto dto(String slug, PeerDto peer) {
+  private static RoomDto dto(String slug, long unread, PeerDto peer) {
     String name = peer != null ? peer.displayName() : slug;
     return new RoomDto(
-        slug, name, null, RoomType.DIRECT.name(), 2, true, MemberRole.MEMBER.name(), 0, peer);
+        slug, name, null, RoomType.DIRECT.name(), 2, true, MemberRole.MEMBER.name(), unread, peer);
+  }
+
+  private long unreadIn(long userId, long roomId) {
+    return members.countUnread(userId, List.of(roomId)).stream()
+        .mapToLong(UnreadCount::unread)
+        .sum();
   }
 
   private static String displayName(String username, String displayName) {

@@ -332,6 +332,27 @@ async function main() {
     throw new Error('closing one of two tabs made alice look offline');
   }
   log('presence: green dot and "online" header; closing one of alice\'s two tabs keeps her online');
+
+  // Read markers (T3.03): the unread count lives on the server - it survives a reload, and reading clears it.
+  const reloaded = async (page) => {
+    await page.send('Page.reload');
+    await page.waitFor('reload', `document.readyState === 'complete' && !!document.getElementById('me')?.textContent`);
+  };
+  const dmBadge = `document.querySelector('#dm-list .badge')?.textContent ?? ''`;
+  await b.click(`#room-list button[data-slug="${room}"]`); // bob looks at the room, not the DM
+  await a.send_('read me later');
+  await b.waitFor('the DM badge', `${dmBadge} === '1'`);
+  await reloaded(b);
+  await b.waitFor('the server-side DM badge after a reload', `${dmBadge} === '1'`);
+  await b.send('Page.bringToFront'); // a hidden tab never marks anything read - the user has not seen it
+  await b.click('#dm-list button.conv');
+  await b.waitForMessage('read me later');
+  await sleep(1800); // the read marker goes out about a second after the message is seen
+  await reloaded(b);
+  await b.waitFor('the conversation list', `!!document.querySelector('#dm-list button.conv')`);
+  await sleep(500);
+  if (await b.eval(dmBadge)) throw new Error('the DM is still unread after reading it and reloading');
+  log('read markers: unread badge survives a reload; reading the DM clears it for good');
   await b.send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 760, deviceScaleFactor: 1, mobile: false });
   await b.click(`#room-list button[data-slug="${room}"]`);
   await b.waitForMessage(`* ${bob} waves`);

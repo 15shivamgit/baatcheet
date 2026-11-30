@@ -21,6 +21,11 @@ public class StompEventPublisher implements EventPublisher {
   }
 
   @Override
+  public void toNotifications(String username, RealtimeEvent event) {
+    sessions.toAllSessions(username, StompDestinations.USER_NOTIFICATIONS, event);
+  }
+
+  @Override
   public void toPresence(RealtimeEvent event) {
     messaging.convertAndSend(StompDestinations.PRESENCE, event);
   }

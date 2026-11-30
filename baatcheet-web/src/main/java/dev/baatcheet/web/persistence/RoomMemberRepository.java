@@ -53,6 +53,26 @@ public interface RoomMemberRepository extends JpaRepository<RoomMemberEntity, Ro
   List<MemberPeer> findPeers(
       @Param("roomIds") Collection<Long> roomIds, @Param("userId") long userId);
 
+  /**
+   * T3.03 (FR-303, 03-data-model "Unread count"): per room, the messages after the user's read
+   * marker that others sent and that are not deleted. One query for any number of rooms; rooms the
+   * user is not in yield no row.
+   */
+  @Query(
+      """
+      select new dev.baatcheet.web.persistence.UnreadCount(rm.id.roomId, count(m.id))
+      from RoomMemberEntity rm
+      left join MessageEntity m
+        on m.roomId = rm.id.roomId
+        and m.id > coalesce(rm.lastReadMessageId, 0)
+        and (m.senderId is null or m.senderId <> rm.id.userId)
+        and m.deletedAt is null
+      where rm.id.userId = :userId and rm.id.roomId in :roomIds
+      group by rm.id.roomId
+      """)
+  List<UnreadCount> countUnread(
+      @Param("userId") long userId, @Param("roomIds") Collection<Long> roomIds);
+
   /** The longest-standing member: the next owner when the owner leaves. */
   Optional<RoomMemberEntity> findFirstByIdRoomIdOrderByJoinedAtAscIdUserIdAsc(long roomId);
 }

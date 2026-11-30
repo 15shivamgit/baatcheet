@@ -60,7 +60,8 @@ class KeyedRateLimiterTest {
   @DisplayName("05-api §3: login 5/min per IP + username (case-insensitive), 6th -> E_RATE_LIMITED")
   void loginLimit() {
     var limits =
-        new RateLimits(new RateLimitProperties(5, 10, 60, 10, 5, 3, 2000, 1000), nanos::get);
+        new RateLimits(
+            new RateLimitProperties(5, 10, 60, 10, 5, 3, 2000, 10, 1000, 1000), nanos::get);
     for (int i = 0; i < 5; i++) {
       limits.checkLogin("10.0.0.1", i % 2 == 0 ? "alice" : "ALICE");
     }
@@ -79,7 +80,8 @@ class KeyedRateLimiterTest {
   @DisplayName("05-api §3: chat burst 10, then 5 per second")
   void chatLimit() {
     var limits =
-        new RateLimits(new RateLimitProperties(5, 10, 60, 10, 5, 3, 2000, 1000), nanos::get);
+        new RateLimits(
+            new RateLimitProperties(5, 10, 60, 10, 5, 3, 2000, 10, 1000, 1000), nanos::get);
     for (int i = 0; i < 10; i++) {
       limits.checkChat(7);
     }

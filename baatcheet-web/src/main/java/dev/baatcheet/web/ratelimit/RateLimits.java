@@ -33,6 +33,7 @@ public class RateLimits {
   private final KeyedRateLimiter chat;
   private final KeyedRateLimiter rest;
   private final KeyedRateLimiter typing;
+  private final KeyedRateLimiter reads;
 
   @Autowired
   public RateLimits(RateLimitProperties limits) {
@@ -64,6 +65,22 @@ public class RateLimits {
             Duration.ofMillis(limits.typingIntervalMillis()),
             nanoTime,
             max);
+    reads =
+        new KeyedRateLimiter(
+            "read",
+            limits.readBurst(),
+            Duration.ofMillis(limits.readIntervalMillis()),
+            nanoTime,
+            max);
+  }
+
+  /**
+   * T3.03: may this user move a read marker over STOMP now (burst 10, then one per second)? Extra
+   * updates are dropped: the client sends a newer one later anyway. REST updates count against the
+   * REST limit instead.
+   */
+  public boolean tryRead(long userId) {
+    return reads.tryAcquire(Long.toString(userId)).isEmpty();
   }
 
   /**

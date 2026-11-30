@@ -5,9 +5,12 @@ import dev.baatcheet.core.error.ErrorCode;
 import dev.baatcheet.web.common.CurrentUser;
 import dev.baatcheet.web.message.MessageAck;
 import dev.baatcheet.web.message.MessageService;
+import dev.baatcheet.web.message.ReadMarkerService;
+import dev.baatcheet.web.message.ReadRequest;
 import dev.baatcheet.web.message.SendMessage;
 import dev.baatcheet.web.message.TypingRequest;
 import dev.baatcheet.web.message.TypingService;
+import dev.baatcheet.web.ratelimit.RateLimits;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
@@ -32,10 +35,15 @@ public class ChatStompController {
 
   private final MessageService messages;
   private final TypingService typing;
+  private final ReadMarkerService markers;
+  private final RateLimits limits;
 
-  public ChatStompController(MessageService messages, TypingService typing) {
+  public ChatStompController(
+      MessageService messages, TypingService typing, ReadMarkerService markers, RateLimits limits) {
     this.messages = messages;
     this.typing = typing;
+    this.markers = markers;
+    this.limits = limits;
   }
 
   @MessageMapping("/rooms/{slug}/messages")
@@ -77,6 +85,20 @@ public class ChatStompController {
       Principal principal) {
     JwtAuthenticationToken token = (JwtAuthenticationToken) principal;
     typing.typing(CurrentUser.id(token.getToken()), token.getName(), slug, request.typing());
+  }
+
+  /**
+   * T3.03: "I have read up to message N" over STOMP (the UI's normal way; REST has the same).
+   * Throttled per user: extra updates are dropped, a newer one follows anyway.
+   */
+  @MessageMapping("/rooms/{slug}/read")
+  public void read(
+      @DestinationVariable String slug, @Payload @Valid ReadRequest request, Principal principal) {
+    JwtAuthenticationToken token = (JwtAuthenticationToken) principal;
+    long userId = CurrentUser.id(token.getToken());
+    if (limits.tryRead(userId)) {
+      markers.markRead(userId, token.getName(), slug, request.lastReadMessageId());
+    }
   }
 
   /**

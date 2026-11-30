@@ -32,7 +32,7 @@ behind Nginx sharing Redis and PostgreSQL, observable with metrics, load-tested 
 |---|---|---|---|
 | T3.01 | Typing indicators | M8 | ✅ 2026-11-30 |
 | T3.02 | Presence (single instance) | M8 | ✅ 2026-11-30 |
-| T3.03 | Read markers + unread counts | M8 | ☐ |
+| T3.03 | Read markers + unread counts | M8 | ✅ 2026-11-30 |
 | T3.04 | Redis cross-instance fan-out | M8 | ☐ |
 | T3.05 | Presence in Redis (multi-instance) | M8 | ☐ |
 | T3.06 | Distributed rate limiting | M8 | ☐ |
@@ -108,6 +108,26 @@ behind Nginx sharing Redis and PostgreSQL, observable with metrics, load-tested 
   (`UPDATE … SET last_read_message_id = GREATEST(COALESCE(last_read_message_id,0), :id)`).
 - `unreadCount` in `RoomDto`; `read.updated` to the user's other sessions.
 - **Accept:** tests for forward-only marker; UI badge updates live.
+  ✅ *(`ReadMarkerIT` (5); smoke test step "read markers": badge survives a reload, reading clears it for good.)*
+
+**Notes (2026-11-30):**
+- `RoomWriter.markRead`: one `UPDATE … GREATEST(…) … RETURNING` that also requires the id to be **a message of
+  that room** (`EXISTS`): otherwise a client could park its marker at 999999999 and never see an unread count
+  again. Unknown id → `400 E_BAD_ARGS`. `read.updated` goes out when the marker reaches the given id.
+- **Joining marks existing history as read** (`addMember` sets the marker to the room's newest message), so
+  joining `general` does not show its whole history as unread. Room creators and new DMs start at 0 anyway.
+- Unread counts: the 03-data-model query as JPQL (`RoomMemberRepository.countUnread`), one query for any number
+  of rooms; room lists now cost 4 statements (`RoomIT` updated, still constant).
+- `read.updated` → `/user/queue/notifications` of all the user's sessions (`EventPublisher.toNotifications`;
+  the sending tab simply ignores it). STOMP read updates are throttled per user (burst 10, then 1/s, dropped
+  silently); REST ones count against the REST limit.
+- UI: unread badges now come from the server on every list refresh (reload, reconnect, other device); live
+  messages still increment them. The open conversation is marked read about a second after its newest message
+  is seen — only while the tab is visible and scrolled to the bottom.
+- **Double counting found by the smoke test:** a new DM refreshed the list (server count already 1) and then
+  the live message added 1 more; gap fill after a reconnect would do the same. Both now trust the server count.
+  The smoke test also showed that a background tab never marks anything read — correct behaviour; the test
+  brings the tab to the front first.
 
 ## T3.04 — Redis cross-instance fan-out
 **Refs:** FR-304, ADR-011, [02-architecture §6.2](../specs/02-architecture.md#62-cross-instance-fan-out-adr-011)

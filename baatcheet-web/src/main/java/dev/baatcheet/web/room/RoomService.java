@@ -16,6 +16,7 @@ import dev.baatcheet.web.persistence.RoomMemberRepository;
 import dev.baatcheet.web.persistence.RoomRepository;
 import dev.baatcheet.web.persistence.RoomType;
 import dev.baatcheet.web.persistence.RoomWriter;
+import dev.baatcheet.web.persistence.UnreadCount;
 import dev.baatcheet.web.persistence.UserEntity;
 import dev.baatcheet.web.persistence.UserRepository;
 import dev.baatcheet.web.presence.PresenceService;
@@ -108,7 +109,7 @@ public class RoomService {
     }
     members.save(new RoomMemberEntity(room.getId(), userId, MemberRole.OWNER, now));
     log.info("Room {} ({}) created by user {}", slug, type, userId);
-    return toDto(room, 1, Optional.of(MemberRole.OWNER));
+    return toDto(room, 1, Optional.of(MemberRole.OWNER), 0);
   }
 
   /** FR-205: rooms for the caller, sorted by slug. */
@@ -129,12 +130,14 @@ public class RoomService {
     Map<Long, MemberRole> roles =
         members.findByIdUserIdAndIdRoomIdIn(userId, ids).stream()
             .collect(Collectors.toMap(RoomMemberEntity::getRoomId, RoomMemberEntity::getRole));
+    Map<Long, Long> unread = unread(userId, ids);
     return found.stream()
         .map(room ->
             toDto(
                 room,
                 counts.getOrDefault(room.getId(), 0L),
-                Optional.ofNullable(roles.get(room.getId()))))
+                Optional.ofNullable(roles.get(room.getId())),
+                unread.getOrDefault(room.getId(), 0L)))
         .toList();
   }
 
@@ -142,7 +145,17 @@ public class RoomService {
   @Transactional(readOnly = true)
   public RoomDto get(long userId, String slug) {
     RoomEntity room = visibleRoom(userId, slug);
-    return toDto(room, members.countByIdRoomId(room.getId()), role(room, userId));
+    return toDto(
+        room,
+        members.countByIdRoomId(room.getId()),
+        role(room, userId),
+        unread(userId, List.of(room.getId())).getOrDefault(room.getId(), 0L));
+  }
+
+  /** T3.03: unread messages per room for this user, one query (rooms they are not in: absent). */
+  public Map<Long, Long> unread(long userId, List<Long> roomIds) {
+    return members.countUnread(userId, roomIds).stream()
+        .collect(Collectors.toMap(UnreadCount::roomId, UnreadCount::unread));
   }
 
   /** T2.07: may this user receive the room's real-time events? Unknown rooms: no. */
@@ -358,7 +371,8 @@ public class RoomService {
     return clean;
   }
 
-  private static RoomDto toDto(RoomEntity room, long memberCount, Optional<MemberRole> role) {
+  private static RoomDto toDto(
+      RoomEntity room, long memberCount, Optional<MemberRole> role, long unreadCount) {
     return new RoomDto(
         room.getSlug(),
         room.getName(),
@@ -367,7 +381,7 @@ public class RoomService {
         memberCount,
         role.isPresent(),
         role.map(Enum::name).orElse(null),
-        0,
+        unreadCount,
         null);
   }
 

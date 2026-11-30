@@ -16,6 +16,12 @@ public interface EventPublisher {
   /** T3.01: sends a typing event to {@code /topic/rooms/{slug}/typing} (rooms and DMs). */
   void toRoomTyping(String slug, RealtimeEvent event);
 
+  /**
+   * T3.03: sends an event to every session of {@code username} on {@code
+   * /user/queue/notifications}.
+   */
+  void toNotifications(String username, RealtimeEvent event);
+
   /** T3.02: sends a presence event to {@code /topic/presence} (every signed-in user). */
   void toPresence(RealtimeEvent event);
 }

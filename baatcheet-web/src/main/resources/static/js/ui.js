@@ -72,6 +72,8 @@ const state = {
   unread: new Map(),
   /** slug -> Map(username -> expiry timer): who is typing where (T3.01) */
   typing: new Map(),
+  /** slug -> highest message id we told the server we have read (T3.03) */
+  readSent: new Map(),
   /** username -> { online, lastSeenAt } from DTOs and live presence events (T3.02) */
   presence: new Map(),
   /** our own typing state: the conversation we last said "typing" in, and when */
@@ -228,6 +230,11 @@ async function refreshConversations() {
     // Room messages come on the room topic; DM messages on /user/queue/dm. Both have a typing topic.
     realtime.watchRoom(slug, { messages: c.kind === 'room' });
     state.conversations.set(slug, c);
+    // The server keeps the unread count (T3.03): right after a reload and on every device.
+    if (slug !== state.active) {
+      if (c.unreadCount > 0) state.unread.set(slug, c.unreadCount);
+      else state.unread.delete(slug);
+    }
   }
   renderSidebar();
   if (state.active && state.conversations.has(state.active)) renderHeader();
@@ -377,6 +384,7 @@ async function openConversation(slug) {
   if (!h.loaded) await loadNewest(slug);
   if (state.active === slug) {
     scrollToBottom();
+    scheduleMarkRead();
     if (window.matchMedia('(min-width: 721px)').matches) dom.input.focus();
   }
 }
@@ -545,7 +553,8 @@ async function fillGaps() {
     try {
       for (let i = 0; i < GAP_FILL_MAX_PAGES; i++) {
         const page = await api.history(slug, { after, limit: GAP_FILL_PAGE });
-        for (const m of page.items) messageArrived(slug, m, { countUnread: true });
+        // Unread counts were just re-read from the server (onConnected refreshes first): don't add.
+        for (const m of page.items) messageArrived(slug, m, { countUnread: false });
         if (page.nextCursor === null) {
           complete = true;
           break;
@@ -588,12 +597,47 @@ function messageArrived(slug, m, { authoritative = true, countUnread = true } = 
       const follow = nearBottom() || m.sender === me.username;
       place(messageElement(h.messages.get(m.id)));
       if (follow) scrollToBottom();
+      if (follow) scheduleMarkRead();
     }
     updateHistoryStatus();
   } else if (!known && countUnread && m.sender !== me.username) {
     state.unread.set(slug, (state.unread.get(slug) ?? 0) + 1);
     renderSidebar();
   }
+}
+
+// ---------------------------------------------------------------- read markers (T3.03, FR-303)
+
+let markReadTimer;
+
+/**
+ * Tell the server, at most once a second, that the open conversation is read up to its newest
+ * message — only while the tab is visible and the user is at the bottom (has seen it).
+ */
+function scheduleMarkRead() {
+  clearTimeout(markReadTimer);
+  markReadTimer = setTimeout(() => {
+    const slug = state.active;
+    if (!slug || document.visibilityState !== 'visible' || !nearBottom()) return;
+    const h = history(slug);
+    const newest = lastId(h);
+    if (!h.loaded || newest <= (state.readSent.get(slug) ?? 0)) return;
+    if (realtime.sendReadMarker(slug, newest)) state.readSent.set(slug, newest);
+  }, 1000);
+}
+
+/** read.updated: another tab (or device) read this conversation — drop its badge here too. */
+function onNotification(e) {
+  if (e.type !== 'read.updated') return;
+  const { room, lastReadMessageId } = e.data;
+  state.readSent.set(room, Math.max(state.readSent.get(room) ?? 0, lastReadMessageId));
+  const h = state.histories.get(room);
+  const left = h?.loaded
+    ? [...h.messages.values()].filter((m) => m.id > lastReadMessageId && m.sender !== me.username).length
+    : 0;
+  if (left > 0) state.unread.set(room, left);
+  else state.unread.delete(room);
+  renderSidebar();
 }
 
 function notice(text) {
@@ -608,9 +652,11 @@ function notice(text) {
 
 async function onEvent(e) {
   if (e.type === 'message.created') {
-    if (!state.conversations.has(e.room)) await attempt(refreshConversations); // a new DM
+    // A new DM: the refreshed list already counts this message as unread (server-side count).
+    const isNew = !state.conversations.has(e.room);
+    if (isNew) await attempt(refreshConversations);
     stopTypingIndicator(e.room, e.data.sender); // their message is here: no longer "typing"
-    messageArrived(e.room, fromEvent(e));
+    messageArrived(e.room, fromEvent(e), { countUnread: !isNew });
     return;
   }
   const c = state.conversations.get(e.room);
@@ -797,6 +843,7 @@ const realtime = new Realtime(token, {
   onEvent: (e) => void onEvent(e),
   onTyping,
   onPresence,
+  onNotification,
   onAck,
   onError,
   onUnauthorized: () => signOut('expired'),
@@ -834,6 +881,7 @@ dom.input.addEventListener('input', () => {
 
 dom.messages.addEventListener('scroll', () => {
   if (dom.messages.scrollTop < 80) void loadOlder();
+  if (nearBottom()) scheduleMarkRead();
 });
 
 dom.leave.addEventListener('click', async () => {
@@ -913,7 +961,10 @@ document.addEventListener('keydown', (event) => {
 
 // Being added to a private room is not pushed yet (Phase 3 notifications): refresh when the tab returns.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') void attempt(refreshConversations);
+  if (document.visibilityState === 'visible') {
+    void attempt(refreshConversations);
+    scheduleMarkRead(); // messages that arrived while the tab was hidden are now seen
+  }
 });
 
 async function start() {
