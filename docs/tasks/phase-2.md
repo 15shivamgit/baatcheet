@@ -404,8 +404,12 @@ real-time endpoint.
 - Verifying the README from the fresh clone found a broken instruction: `[RandomNumberGenerator]::GetBytes(48)`
   exists only in PowerShell 7, so in Windows PowerShell 5.1 the secret stayed empty and the app (correctly)
   refused to start. Replaced with a form that works in both.
-- Release steps: version `0.2.0` → full `verify` → verification from a fresh clone → tag `v0.2.0` → GitHub
-  release with `baatcheet-web.jar`, the two Phase 1 jars and `SHA256SUMS.txt` → `0.3.0-SNAPSHOT`.
+- Release (2026-11-30): version `0.2.0`; full `verify` (577 tests) locally and in a fresh clone of the release
+  commit; README "without building" steps run as written against the fresh-clone jar (health, UI, register,
+  login, 401 without token, Swagger off); browser smoke test 14/14 on that jar; CI green on Linux and Windows;
+  annotated tag `v0.2.0` (`ebaa541`); [GitHub release](https://github.com/15shivamgit/baatcheet/releases/tag/v0.2.0)
+  with `baatcheet-web.jar`, the two Phase 1 jars and `SHA256SUMS.txt` (checksums re-verified after download);
+  then `0.3.0-SNAPSHOT`.
 
 ---
 
