@@ -401,6 +401,9 @@ real-time endpoint.
 - Specs 01–08 status → *Implemented for Phases 1–2*; README rewritten for the web chat (download-and-run with
   `docker run postgres:18` + environment variables, from-source with the `dev` profile); CHANGELOG `[0.2.0]`
   in the v0.1.0 style (features, issues found during development, known limitations); Phase 3 refined.
+- Verifying the README from the fresh clone found a broken instruction: `[RandomNumberGenerator]::GetBytes(48)`
+  exists only in PowerShell 7, so in Windows PowerShell 5.1 the secret stayed empty and the app (correctly)
+  refused to start. Replaced with a form that works in both.
 - Release steps: version `0.2.0` → full `verify` → verification from a fresh clone → tag `v0.2.0` → GitHub
   release with `baatcheet-web.jar`, the two Phase 1 jars and `SHA256SUMS.txt` → `0.3.0-SNAPSHOT`.
 

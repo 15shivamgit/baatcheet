@@ -31,7 +31,8 @@ docker run -d --name baatcheet-db -e POSTGRES_DB=baatcheet -e POSTGRES_USER=baat
 $env:SPRING_DATASOURCE_URL = "jdbc:postgresql://127.0.0.1:5432/baatcheet"
 $env:SPRING_DATASOURCE_USERNAME = "baatcheet"
 $env:SPRING_DATASOURCE_PASSWORD = "change-me"
-$env:BAATCHEET_JWT_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+$bytes = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$env:BAATCHEET_JWT_SECRET = [Convert]::ToBase64String($bytes)   # works in Windows PowerShell 5.1 and 7
 java -jar baatcheet-web.jar
 ```
 
