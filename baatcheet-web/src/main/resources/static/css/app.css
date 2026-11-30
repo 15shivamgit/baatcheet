@@ -171,6 +171,7 @@ button.small { padding: 4px 10px; font-size: 0.85rem; }
 .pending-actions { display: flex; gap: 6px; }
 .notice-line { align-self: center; font-size: 0.8rem; color: var(--muted); }
 
+.typing-indicator { min-height: 1.4em; padding: 0 16px; font-size: 0.8rem; font-style: italic; color: var(--muted); }
 .composer { display: flex; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--border); align-items: flex-end; }
 .composer textarea { resize: none; max-height: 160px; }
 

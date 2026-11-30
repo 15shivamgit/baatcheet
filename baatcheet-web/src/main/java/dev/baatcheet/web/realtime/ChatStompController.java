@@ -6,6 +6,8 @@ import dev.baatcheet.web.common.CurrentUser;
 import dev.baatcheet.web.message.MessageAck;
 import dev.baatcheet.web.message.MessageService;
 import dev.baatcheet.web.message.SendMessage;
+import dev.baatcheet.web.message.TypingRequest;
+import dev.baatcheet.web.message.TypingService;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
@@ -29,9 +31,11 @@ import org.springframework.stereotype.Controller;
 public class ChatStompController {
 
   private final MessageService messages;
+  private final TypingService typing;
 
-  public ChatStompController(MessageService messages) {
+  public ChatStompController(MessageService messages, TypingService typing) {
     this.messages = messages;
+    this.typing = typing;
   }
 
   @MessageMapping("/rooms/{slug}/messages")
@@ -60,6 +64,19 @@ public class ChatStompController {
     } catch (ChatException refused) {
       throw new RejectedMessage(refused, message.clientMsgId());
     }
+  }
+
+  /**
+   * T3.01: "I am (not) typing" for a room or DM; goes to {@code /topic/rooms/{slug}/typing}. Errors
+   * (not a member) go to {@code /user/queue/errors}; throttled events are dropped silently.
+   */
+  @MessageMapping("/rooms/{slug}/typing")
+  public void typing(
+      @DestinationVariable String slug,
+      @Payload @Valid TypingRequest request,
+      Principal principal) {
+    JwtAuthenticationToken token = (JwtAuthenticationToken) principal;
+    typing.typing(CurrentUser.id(token.getToken()), token.getName(), slug, request.typing());
   }
 
   /**

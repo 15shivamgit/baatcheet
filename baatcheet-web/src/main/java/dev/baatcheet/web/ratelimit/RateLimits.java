@@ -17,7 +17,8 @@ import org.springframework.stereotype.Component;
  *       lower-cased so case variants share a bucket);
  *   <li>registration: per client IP;
  *   <li>chat messages: per user, burst 10 then 5/s — the Phase 1 rule;
- *   <li>other REST calls: per user.
+ *   <li>other REST calls: per user;
+ *   <li>typing events (T3.01): per user and room, burst 3, then one per 2 s.
  * </ul>
  *
  * The client IP is the socket's remote address. Behind a reverse proxy (Phase 3) it must come from
@@ -31,6 +32,7 @@ public class RateLimits {
   private final KeyedRateLimiter register;
   private final KeyedRateLimiter chat;
   private final KeyedRateLimiter rest;
+  private final KeyedRateLimiter typing;
 
   @Autowired
   public RateLimits(RateLimitProperties limits) {
@@ -55,6 +57,22 @@ public class RateLimits {
     rest =
         KeyedRateLimiter.perPeriod(
             "rest", limits.restPerMinute(), Duration.ofMinutes(1), nanoTime, max);
+    typing =
+        new KeyedRateLimiter(
+            "typing",
+            limits.typingBurst(),
+            Duration.ofMillis(limits.typingIntervalMillis()),
+            nanoTime,
+            max);
+  }
+
+  /**
+   * T3.01: may this user send a typing event to this room now? Clients send at most one per 2 s
+   * (FR-301); the server enforces it, and extra events are dropped silently — a lost "typing" only
+   * makes an indicator expire a little earlier.
+   */
+  public boolean tryTyping(long userId, String slug) {
+    return typing.tryAcquire(userId + "\n" + slug).isEmpty();
   }
 
   /**

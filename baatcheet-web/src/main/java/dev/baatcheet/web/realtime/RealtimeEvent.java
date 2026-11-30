@@ -48,6 +48,9 @@ public record RealtimeEvent(
   /** {@code data} of {@code member.left}; reason is {@code left} or {@code removed}. */
   public record MemberLeft(String username, String reason) {}
 
+  /** {@code data} of {@code typing} (T3.01). */
+  public record Typing(String username, boolean typing) {}
+
   public static RealtimeEvent of(
       String type, String origin, String room, Instant occurredAt, Object data) {
     return new RealtimeEvent(

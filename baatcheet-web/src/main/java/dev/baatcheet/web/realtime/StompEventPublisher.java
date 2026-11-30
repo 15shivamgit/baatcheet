@@ -21,6 +21,11 @@ public class StompEventPublisher implements EventPublisher {
   }
 
   @Override
+  public void toRoomTyping(String slug, RealtimeEvent event) {
+    messaging.convertAndSend(StompDestinations.roomTypingTopic(slug), event);
+  }
+
+  @Override
   public void toDirect(String username, RealtimeEvent event) {
     sessions.toAllSessions(username, StompDestinations.USER_DM, event);
   }

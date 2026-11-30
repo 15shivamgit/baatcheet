@@ -12,7 +12,7 @@
 |---|---|---|
 | **1** | Pure-Java TCP chat server + terminal client (virtual threads, rooms, private messages) | ✅ **v0.1.0** |
 | **2** | Web chat: Spring Boot, WebSocket/STOMP, JWT auth, PostgreSQL history, browser UI | ✅ **v0.2.0** |
-| 3 | Presence, typing, Redis fan-out across instances, Docker Compose, Gatling load tests | planned |
+| 3 | Presence, typing, Redis fan-out across instances, Docker Compose, Gatling load tests | 🚧 in progress on `main` |
 
 The project is **spec-driven**: requirements, architecture, protocol, decisions (ADRs) and task lists live in
 [`docs/`](docs/README.md) and are kept in sync with the code.

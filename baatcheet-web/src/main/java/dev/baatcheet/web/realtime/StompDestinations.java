@@ -50,4 +50,9 @@ public final class StompDestinations {
   public static String roomTopic(String slug) {
     return "/topic/rooms/" + slug;
   }
+
+  /** T3.01: typing events of a room (members only, like the room topic). */
+  public static String roomTypingTopic(String slug) {
+    return roomTopic(slug) + "/typing";
+  }
 }

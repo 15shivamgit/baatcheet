@@ -1,6 +1,6 @@
 # Phase 3 — Scale & Polish → `v1.0.0`
 
-**Status:** Ready (refined at the Phase 2 gate, 2026-11-30) · **Milestones:** M8–M9 · **Estimate:** ~16 working days
+**Status:** In progress (started 2026-11-30; refined at the Phase 2 gate) · **Milestones:** M8–M9 · **Estimate:** ~16 working days
 
 ## Goal
 
@@ -30,7 +30,7 @@ behind Nginx sharing Redis and PostgreSQL, observable with metrics, load-tested 
 
 | Task | Title | Milestone | Status |
 |---|---|---|---|
-| T3.01 | Typing indicators | M8 | ☐ |
+| T3.01 | Typing indicators | M8 | ✅ 2026-11-30 |
 | T3.02 | Presence (single instance) | M8 | ☐ |
 | T3.03 | Read markers + unread counts | M8 | ☐ |
 | T3.04 | Redis cross-instance fan-out | M8 | ☐ |
@@ -51,6 +51,28 @@ behind Nginx sharing Redis and PostgreSQL, observable with metrics, load-tested 
 - `@MessageMapping("/rooms/{slug}/typing")` → membership check → publish `typing` event (not persisted).
 - Client: send at most every 2 s while typing; hide indicator after 5 s without refresh; send `typing:false` on send.
 - **Accept:** STOMP IT verifies delivery to other members only; UI shows "alice is typing…", "alice and bob are typing…".
+  ✅ *(`TypingIT` (5); browser smoke test step "typing"; texts for 1–4 people checked in the browser.)*
+
+**Notes (2026-11-30):**
+- `TypingService` (in `message`): membership check via `RoomService.memberRoom`, server-side throttle
+  (`RateLimits.tryTyping`: burst 3, then one per 2 s per user and room, `baatcheet.rate-limits.typing-*`), then a
+  `TypingChanged` domain event; `RealtimeDispatcher` sends the `typing` envelope to
+  `/topic/rooms/{slug}/typing` via the new `EventPublisher.toRoomTyping` (the Phase 3 Redis seam stays the
+  same). Nothing is stored.
+- **"Other members only":** the simple broker cannot exclude the sender from a topic, so the sender's own
+  subscription gets its event too; the event names the user and the UI ignores its own. Non-members can neither
+  subscribe (`SubscriptionGuard`, unchanged) nor send. Per-recipient sends would cost one message per member.
+- Works for DMs as well: both participants pass the topic's membership check.
+- UI: `typing.js` (pure text function + the 5 s / 2 s constants, imported by the smoke test in the browser);
+  `realtime.js` subscribes every conversation's typing topic (message topics only for rooms); `ui.js` sends
+  "typing" at most every 2 s while the box has text, "stopped" on send, on emptying the box and on switching
+  conversation; an incoming message clears its sender's indicator. The indicator is `aria-hidden` — announcing
+  every change would be noise for screen readers.
+- Smoke test: the server sometimes needed ~30 s to start on the loaded laptop → startup wait 60 → 120 s. One run
+  failed at the "retry after restart" step (alice did not get bob's retried message within 15 s); the next three
+  runs passed. Not reproduced, so no fix guessed: the script now dumps both pages' state on that failure.
+  Suspected cause recorded as parking-lot P-26 (gap fill can run before the server has registered the new
+  subscriptions after a reconnect).
 
 ## T3.02 — Presence (single instance)
 **Refs:** FR-302, [02-architecture §6.3](../specs/02-architecture.md#63-presence-fr-302)

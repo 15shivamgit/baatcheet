@@ -166,6 +166,7 @@ be regenerated with a search for `FR-1` in `src/test`.
 | NFR-06 (P2) | `WebArchitectureTest` (9 rules incl. no package cycles, SQL only in `persistence`); JaCoCo gate 70 % for `baatcheet-web`, measured 96.3 % lines (2026-11-29) |
 | NFR-07 (P2) | `LogMaskingIT` (production logging config at INFO, masking of tokens and passwords) |
 | NFR-10 | Browser smoke test: 360 px layout, keyboard-reachable drawer, `aria-live` log; manual checklist §10 |
+| FR-301 (P3) | `TypingIT` (members only, throttle, DMs, errors); smoke test step "typing" (expiry ~5 s, texts) |
 
 ## 10. Manual test checklist (before each release)
 

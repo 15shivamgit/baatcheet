@@ -12,6 +12,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param restPerMinute other REST calls per user
  * @param chatBurst chat messages a user may send at once
  * @param chatPerSecond chat messages per user and second, sustained
+ * @param typingBurst typing events per user and room at once (FR-301)
+ * @param typingIntervalMillis then one typing event per user and room every this many milliseconds
  * @param maxTrackedKeys at most this many buckets per limit are kept in memory
  */
 @ConfigurationProperties("baatcheet.rate-limits")
@@ -21,6 +23,8 @@ public record RateLimitProperties(
     @DefaultValue("60") int restPerMinute,
     @DefaultValue("10") int chatBurst,
     @DefaultValue("5") int chatPerSecond,
+    @DefaultValue("3") int typingBurst,
+    @DefaultValue("2000") int typingIntervalMillis,
     @DefaultValue("100000") int maxTrackedKeys) {
 
   public RateLimitProperties {
@@ -29,6 +33,8 @@ public record RateLimitProperties(
         || restPerMinute < 1
         || chatBurst < 1
         || chatPerSecond < 1
+        || typingBurst < 1
+        || typingIntervalMillis < 1
         || maxTrackedKeys < 1) {
       throw new IllegalStateException("baatcheet.rate-limits.* must all be positive");
     }

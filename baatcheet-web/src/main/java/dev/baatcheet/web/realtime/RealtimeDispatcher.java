@@ -1,6 +1,7 @@
 package dev.baatcheet.web.realtime;
 
 import dev.baatcheet.web.message.MessageStored;
+import dev.baatcheet.web.message.TypingChanged;
 import dev.baatcheet.web.room.MembershipChanged;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -21,6 +22,7 @@ public class RealtimeDispatcher {
   static final String MESSAGE_CREATED = "message.created";
   static final String MEMBER_JOINED = "member.joined";
   static final String MEMBER_LEFT = "member.left";
+  static final String TYPING = "typing";
 
   private final EventPublisher publisher;
   private final InstanceId instance;
@@ -45,6 +47,19 @@ public class RealtimeDispatcher {
     } else {
       publisher.toRoom(m.slug(), event);
     }
+  }
+
+  /** T3.01: typing is never stored and never part of a transaction: delivered at once. */
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+  public void typingChanged(TypingChanged t) {
+    publisher.toRoomTyping(
+        t.slug(),
+        RealtimeEvent.of(
+            TYPING,
+            instance.value(),
+            t.slug(),
+            t.at(),
+            new RealtimeEvent.Typing(t.username(), t.typing())));
   }
 
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

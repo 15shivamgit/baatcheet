@@ -48,7 +48,7 @@ async function startServer() {
     },
     stdio: ['ignore', 'ignore', 'inherit'],
   });
-  const deadline = Date.now() + 60_000;
+  const deadline = Date.now() + 120_000; // a loaded laptop can need ~30 s+ (seen 2026-11-30)
   while (Date.now() < deadline) {
     try {
       const health = await fetch(`${BASE}/actuator/health`);
@@ -58,7 +58,7 @@ async function startServer() {
     }
     await sleep(500);
   }
-  throw new Error('server did not become healthy within 60 s');
+  throw new Error('server did not become healthy within 120 s');
 }
 
 async function stopServer() {
@@ -279,6 +279,29 @@ async function main() {
   if (pending !== 0) throw new Error('a message stayed pending after its ack');
   log('messages delivered both ways, /me works, markup rendered as text, no pending left');
 
+  // Typing indicators (T3.01): shown to the other member only, cleared by the message, expire after 5 s.
+  const indicator = `document.getElementById('typing-indicator').textContent`;
+  await sleep(2100); // past the client's 2 s refresh window from the messages above
+  await a.fill('#composer-input', 'typing something');
+  await b.waitFor('the typing indicator', `${indicator} === ${JSON.stringify(`${alice} is typing…`)}`);
+  if (await a.eval(indicator)) throw new Error('alice sees her own typing indicator');
+  await a.submit('#composer');
+  await b.waitForMessage('typing something');
+  await b.waitFor('the indicator to clear on the message', `${indicator} === ''`);
+  await sleep(2100);
+  await a.fill('#composer-input', 'half a thought');
+  await b.waitFor('the typing indicator again', `${indicator} !== ''`);
+  const shownAt = Date.now();
+  await b.waitFor('the indicator to expire', `${indicator} === ''`, 9000);
+  const expiredAfter = Date.now() - shownAt;
+  await a.fill('#composer-input', '');
+  if (expiredAfter < 4000 || expiredAfter > 7000) throw new Error(`indicator expired after ${expiredAfter} ms, expected ~5 s`);
+  const texts = await b.eval(`import('/js/typing.js').then(m =>
+    [['x'], ['x', 'y'], ['x', 'y', 'z'], ['w', 'x', 'y', 'z']].map(m.typingText))`);
+  const expected = ['x is typing…', 'x and y are typing…', 'x, y and z are typing…', 'w, x and 2 others are typing…'];
+  if (JSON.stringify(texts) !== JSON.stringify(expected)) throw new Error(`typing texts: ${JSON.stringify(texts)}`);
+  log(`typing: bob sees "${alice} is typing…", cleared by the message, expires after ${(expiredAfter / 1000).toFixed(1)} s; texts for 1–4 people OK`);
+
   // DMs: unread badge for a conversation that is not open, then reading it.
   await a.fill('#dm-username', bob);
   await a.submit('#new-dm-form');
@@ -354,7 +377,16 @@ async function main() {
   await b.waitFor('reconnected', `document.getElementById('connection-banner').hidden || document.getElementById('connection-banner').textContent === 'Reconnected'`, 45_000);
   a.expectNetworkErrors = b.expectNetworkErrors = false;
   await b.click('#message-list .pending.failed button');
-  await a.waitForMessage('sent while offline', 15_000);
+  try {
+    await a.waitForMessage('sent while offline', 15_000);
+  } catch (error) {
+    const state = (p) => p.eval(`({ banner: document.getElementById('connection-banner').textContent,
+      title: document.getElementById('chat-title').textContent,
+      pending: [...document.querySelectorAll('#message-list .pending')].map(e => e.className + ': ' + e.textContent),
+      last: [...document.querySelectorAll('#message-list .message .body')].slice(-3).map(e => e.textContent) })`);
+    console.error('alice:', JSON.stringify(await state(a)), '\nbob:', JSON.stringify(await state(b)));
+    throw error;
+  }
   await a.send_('back online');
   await b.waitForMessage('back online');
   log('server restarted -> both reconnected; retry delivered the offline message; chat works again');

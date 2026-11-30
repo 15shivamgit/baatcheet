@@ -7,6 +7,7 @@
 //  5. user content is only ever rendered with textContent — this file never uses innerHTML.
 import { api, onUnauthorized, session } from './api.js';
 import { Realtime } from './realtime.js';
+import { TYPING_EXPIRES_MS, TYPING_REFRESH_MS, typingText } from './typing.js';
 
 const PAGE_SIZE = 50;
 const GAP_FILL_PAGE = 100;
@@ -56,6 +57,7 @@ const dom = {
   newDmForm: $('new-dm-form'),
   menuToggle: $('menu-toggle'),
   emptyState: $('empty-state'),
+  typing: $('typing-indicator'),
 };
 
 // ---------------------------------------------------------------- state
@@ -68,6 +70,10 @@ const state = {
   /** clientMsgId → { slug, content, type, status, error, retryable, timer } */
   pending: new Map(),
   unread: new Map(),
+  /** slug -> Map(username -> expiry timer): who is typing where (T3.01) */
+  typing: new Map(),
+  /** our own typing state: the conversation we last said "typing" in, and when */
+  typingSent: { slug: null, at: 0 },
   active: null,
   connectedOnce: false,
 };
@@ -173,7 +179,8 @@ async function refreshConversations() {
     if (!next.has(slug)) forget(slug);
   }
   for (const [slug, c] of next) {
-    if (c.kind === 'room') realtime.watchRoom(slug); // DMs arrive on /user/queue/dm
+    // Room messages come on the room topic; DM messages on /user/queue/dm. Both have a typing topic.
+    realtime.watchRoom(slug, { messages: c.kind === 'room' });
     state.conversations.set(slug, c);
   }
   renderSidebar();
@@ -213,7 +220,64 @@ function forget(slug) {
   state.conversations.delete(slug);
   state.histories.delete(slug);
   state.unread.delete(slug);
+  clearTyping(slug);
   if (state.active === slug) showEmpty();
+}
+
+// ---------------------------------------------------------------- typing (T3.01, FR-301)
+
+function renderTyping() {
+  const names = [...(state.typing.get(state.active)?.keys() ?? [])];
+  dom.typing.textContent = typingText(names);
+}
+
+function stopTypingIndicator(slug, username) {
+  const people = state.typing.get(slug);
+  if (!people?.has(username)) return;
+  clearTimeout(people.get(username));
+  people.delete(username);
+  if (slug === state.active) renderTyping();
+}
+
+function clearTyping(slug) {
+  for (const timer of state.typing.get(slug)?.values() ?? []) clearTimeout(timer);
+  state.typing.delete(slug);
+}
+
+/** A typing event from the server; our own come back too (topic broadcast) and are ignored. */
+function onTyping(e) {
+  const { username, typing } = e.data;
+  if (username === me.username || !state.conversations.has(e.room)) return;
+  if (!typing) {
+    stopTypingIndicator(e.room, username);
+    return;
+  }
+  let people = state.typing.get(e.room);
+  if (!people) state.typing.set(e.room, (people = new Map()));
+  clearTimeout(people.get(username));
+  people.set(username, setTimeout(() => stopTypingIndicator(e.room, username), TYPING_EXPIRES_MS));
+  if (e.room === state.active) renderTyping();
+}
+
+/** Tell the others we stopped typing (sent message, emptied the box, switched conversation). */
+function sendTypingStopped() {
+  const { slug } = state.typingSent;
+  if (slug) realtime.sendTyping(slug, false);
+  state.typingSent = { slug: null, at: 0 };
+}
+
+/** Called on every keystroke: "typing" at most once per 2 s while there is text. */
+function composerChanged() {
+  const hasText = dom.input.value.trim().length > 0;
+  if (!hasText) {
+    sendTypingStopped();
+    return;
+  }
+  const now = Date.now();
+  const { slug, at } = state.typingSent;
+  if (slug === state.active && now - at < TYPING_REFRESH_MS) return;
+  if (slug && slug !== state.active) sendTypingStopped();
+  if (realtime.sendTyping(state.active, true)) state.typingSent = { slug: state.active, at: now };
 }
 
 // ---------------------------------------------------------------- conversation view
@@ -239,6 +303,7 @@ function showEmpty() {
   dom.list.replaceChildren();
   dom.historyStatus.textContent = '';
   dom.composer.hidden = true;
+  dom.typing.textContent = '';
   dom.leave.hidden = true;
   dom.membersToggle.hidden = true;
   closeMembers();
@@ -248,6 +313,7 @@ function showEmpty() {
 
 async function openConversation(slug) {
   if (!state.conversations.has(slug)) return;
+  if (state.typingSent.slug && state.typingSent.slug !== slug) sendTypingStopped();
   state.active = slug;
   state.unread.delete(slug);
   document.body.classList.remove('sidebar-open');
@@ -257,6 +323,7 @@ async function openConversation(slug) {
   renderHeader();
   renderSidebar();
   dom.composer.hidden = false;
+  renderTyping();
 
   const h = history(slug);
   renderConversation();
@@ -495,6 +562,7 @@ function notice(text) {
 async function onEvent(e) {
   if (e.type === 'message.created') {
     if (!state.conversations.has(e.room)) await attempt(refreshConversations); // a new DM
+    stopTypingIndicator(e.room, e.data.sender); // their message is here: no longer "typing"
     messageArrived(e.room, fromEvent(e));
     return;
   }
@@ -673,6 +741,7 @@ const realtime = new Realtime(token, {
     }, 1000);
   },
   onEvent: (e) => void onEvent(e),
+  onTyping,
   onAck,
   onError,
   onUnauthorized: () => signOut('expired'),
@@ -692,6 +761,7 @@ $('logout').addEventListener('click', () => signOut());
 dom.composer.addEventListener('submit', (event) => {
   event.preventDefault();
   send(dom.input.value);
+  sendTypingStopped();
   dom.input.value = '';
   dom.input.style.height = '';
 });
@@ -702,6 +772,7 @@ dom.input.addEventListener('keydown', (event) => {
   }
 });
 dom.input.addEventListener('input', () => {
+  composerChanged();
   dom.input.style.height = 'auto';
   dom.input.style.height = `${Math.min(dom.input.scrollHeight, 160)}px`;
 });

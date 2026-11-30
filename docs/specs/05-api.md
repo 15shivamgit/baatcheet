@@ -148,6 +148,7 @@ participants: room endpoints answer `404` to anyone else, and `DELETE …/member
 | `POST /auth/register` per IP | 10 / hour | 429 |
 | Chat messages per user (STOMP) | 5 / s, burst 10 | `ErrorEvent` `E_RATE_LIMITED` (with the `clientMsgId`) on `/user/queue/errors` |
 | Other REST per user | 60 / minute | 429 `E_RATE_LIMITED`, `Retry-After` |
+| Typing events per user and room (STOMP, T3.01) | burst 3, then 1 / 2 s | dropped silently (the indicator expires on clients) |
 
 Implemented in T2.13 with the core token bucket ("5 / minute" = 5 at once, one back every 12 s). Every login
 attempt counts, successful or not; the username is compared case-insensitively. Limits are per instance, in

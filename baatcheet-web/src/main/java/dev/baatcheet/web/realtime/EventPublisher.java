@@ -12,4 +12,7 @@ public interface EventPublisher {
 
   /** Sends a DM event to every session of {@code username}, on its {@code /user/queue/dm}. */
   void toDirect(String username, RealtimeEvent event);
+
+  /** T3.01: sends a typing event to {@code /topic/rooms/{slug}/typing} (rooms and DMs). */
+  void toRoomTyping(String slug, RealtimeEvent event);
 }

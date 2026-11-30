@@ -169,7 +169,7 @@ User prefix `/user`.
 |---|---|---|---|
 | `/app/rooms/{slug}/messages` | `SendMessage` | Persist + broadcast `message.created`; ack to sender | FR-207, 208, 210 |
 | `/app/dm/{username}/messages` | `SendMessage` | Get-or-create DM room, then as above; the event goes to both participants' `/user/queue/dm` (all their sessions). A refused message creates no DM. `/app/rooms/{dm-slug}/messages` works too. | FR-209 |
-| `/app/rooms/{slug}/typing` | `{ "typing": true }` | Broadcast `typing` (not persisted) | FR-301 |
+| `/app/rooms/{slug}/typing` | `{ "typing": true }` | Broadcast `typing` to `/topic/rooms/{slug}/typing` (not persisted). Rooms and DMs; members only (`E_NOT_IN_ROOM` / `E_ROOM_NOT_FOUND`); throttled per user and room (burst 3, then 1 per 2 s) — extra events are dropped silently. The sender's own subscription receives the event too; clients ignore their own `username`. | FR-301 |
 | `/app/rooms/{slug}/read` | `{ "lastReadMessageId": 2001 }` | Update read marker; `read.updated` to the user's other sessions | FR-303 |
 | `/app/messages/{id}/edit` | `{ "content": "fixed text" }` | Edit own message (≤ 15 min) | FR-305 |
 | `/app/messages/{id}/delete` | `{}` | Soft-delete own message | FR-305 |

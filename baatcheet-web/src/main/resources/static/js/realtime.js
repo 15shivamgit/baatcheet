@@ -32,14 +32,14 @@ function parsing(handler) {
 export class Realtime {
   #client;
   #handlers;
-  #rooms = new Set();
+  #rooms = new Map(); // slug -> { messages: boolean }
   #roomSubscriptions = new Map();
   #attempt = 0; // 0: first connection, no waiting
 
   /**
    * @param {string} token access token
    * @param {object} handlers onConnected(), onDisconnected(), onReconnecting(delayMs),
-   *   onEvent(envelope), onAck(ack), onError(errorEvent), onUnauthorized()
+   *   onEvent(envelope), onTyping(envelope), onAck(ack), onError(errorEvent), onUnauthorized()
    */
   constructor(token, handlers) {
     this.#handlers = handlers;
@@ -71,16 +71,25 @@ export class Realtime {
     void this.#client.deactivate();
   }
 
-  /** Receive this room's events from now on (and after every reconnect). */
-  watchRoom(slug) {
-    this.#rooms.add(slug);
+  /**
+   * Receive this conversation's events from now on (and after every reconnect): its typing topic
+   * always; its message topic only for rooms ({@code messages: false} for DMs, whose messages arrive
+   * on /user/queue/dm).
+   */
+  watchRoom(slug, { messages = true } = {}) {
+    this.#rooms.set(slug, { messages });
     if (this.connected) this.#subscribeRoom(slug);
   }
 
   unwatchRoom(slug) {
     this.#rooms.delete(slug);
-    this.#roomSubscriptions.get(slug)?.unsubscribe();
+    for (const subscription of this.#roomSubscriptions.get(slug) ?? []) subscription.unsubscribe();
     this.#roomSubscriptions.delete(slug);
+  }
+
+  /** T3.01: "I am (not) typing" in a room or DM; false if not connected. */
+  sendTyping(slug, typing) {
+    return this.#publish(`/app/rooms/${slug}/typing`, { typing });
   }
 
   /** Sends a SendMessage; false if not connected. */
@@ -113,17 +122,21 @@ export class Realtime {
     this.#client.subscribe('/user/queue/acks', parsing(this.#handlers.onAck));
     this.#client.subscribe('/user/queue/errors', parsing(this.#handlers.onError));
     this.#client.subscribe('/user/queue/dm', parsing(this.#handlers.onEvent));
-    for (const slug of this.#rooms) this.#subscribeRoom(slug);
+    for (const slug of this.#rooms.keys()) this.#subscribeRoom(slug);
     this.#handlers.onConnected();
   }
 
   #subscribeRoom(slug) {
     if (this.#roomSubscriptions.has(slug)) return;
-    const subscription = this.#client.subscribe(
-      `/topic/rooms/${slug}`,
-      parsing(this.#handlers.onEvent),
-    );
-    this.#roomSubscriptions.set(slug, subscription);
+    const subscriptions = [
+      this.#client.subscribe(`/topic/rooms/${slug}/typing`, parsing(this.#handlers.onTyping)),
+    ];
+    if (this.#rooms.get(slug)?.messages) {
+      subscriptions.push(
+        this.#client.subscribe(`/topic/rooms/${slug}`, parsing(this.#handlers.onEvent)),
+      );
+    }
+    this.#roomSubscriptions.set(slug, subscriptions);
   }
 
   #stompError(frame) {

@@ -87,6 +87,8 @@
         <ol id="message-list" class="message-list"></ol>
       </div>
 
+      <!-- Visual only: announcing every typing change would be noise for screen readers. -->
+      <p id="typing-indicator" class="typing-indicator" aria-hidden="true"></p>
       <form id="composer" class="composer" hidden>
         <label for="composer-input" class="sr-only">Message</label>
         <textarea id="composer-input" rows="1" maxlength="8000"

@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+Phase 3 (scale and polish) — see [docs/tasks/phase-3.md](docs/tasks/phase-3.md).
+
+### Added
+- T3.01: typing indicators — "alice is typing…", "alice and bob are typing…" in rooms and DMs; members
+  only; throttled on the server (burst 3, then one per 2 s per user and room); indicators expire after 5 s and
+  clear when the message arrives.
+
 ## [0.2.0] - 2026-11-30
 
 **Phase 2 — Spring Boot web chat:** accounts, persistent rooms and history, real-time messaging over
