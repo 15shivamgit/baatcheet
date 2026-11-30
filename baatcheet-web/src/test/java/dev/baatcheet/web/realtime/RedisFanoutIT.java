@@ -34,7 +34,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * T3.04 — FR-304 / ADR-011: <b>two application instances</b> (two Spring contexts on random ports)
  * share one PostgreSQL and one Redis; a user connected to instance A receives what is sent through
  * instance B — room messages, DMs, typing, read markers — in order, and a member removed through A
- * loses the room on B too. T3.05: presence is shared, including users of a crashed instance.
+ * loses the room on B too. T3.05: presence is shared, including users of a crashed instance. T3.06:
+ * the chat rate limit holds across instances.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisabledIfEnvironmentVariable(named = "BAATCHEET_SKIP_LINUX_CONTAINERS", matches = "true")
@@ -69,7 +70,11 @@ class RedisFanoutIT {
                   "--baatcheet.instance-id=" + id,
                   // T3.05: fast heartbeats so a crashed instance is detected within seconds
                   "--baatcheet.presence.heartbeat-interval=500ms",
-                  "--baatcheet.presence.instance-ttl=2s");
+                  "--baatcheet.presence.instance-ttl=2s",
+                  // T3.06: a real chat limit (the suite raises it): a burst of 25, then 1 per
+                  // second
+                  "--baatcheet.rate-limits.chat-burst=25",
+                  "--baatcheet.rate-limits.chat-per-second=1");
       int port = context.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
       return new Instance(id, context, port);
     }
@@ -306,6 +311,53 @@ class RedisFanoutIT {
       assertThat(id).isGreaterThan(previous);
       previous = id;
     }
+  }
+
+  @Test
+  @DisplayName("T3.06: the chat limit holds when a user's messages alternate between A and B")
+  void rateLimitHoldsAcrossInstances() throws Exception {
+    User alice = register(a, "alice");
+    String slug = createRoom(a, alice, "PUBLIC");
+    StompTestClient onA = stompOn(a);
+    StompSession sessionA = onA.connect(alice.token());
+    StompTestClient onB = stompOn(b);
+    StompSession sessionB = onB.connect(alice.token());
+    List<BlockingQueue<String>> acks =
+        List.of(
+            onA.userQueue(sessionA, alice.name(), "/queue/acks"),
+            onB.userQueue(sessionB, alice.name(), "/queue/acks"));
+    List<BlockingQueue<String>> errors =
+        List.of(
+            onA.userQueue(sessionA, alice.name(), "/queue/errors"),
+            onB.userQueue(sessionB, alice.name(), "/queue/errors"));
+
+    // 30 messages, every other one through B: each instance sees 15, below its own burst of 25 —
+    // only a shared limit refuses any.
+    long started = System.nanoTime();
+    for (int i = 0; i < 30; i++) {
+      StompTestClient.send(
+          i % 2 == 0 ? sessionA : sessionB, "/app/rooms/" + slug + "/messages", message("r" + i));
+    }
+    int accepted = 0;
+    int refused = 0;
+    long deadline = System.nanoTime() + StompTestClient.WAIT.toNanos();
+    while (accepted + refused < 30 && System.nanoTime() < deadline) {
+      for (int side = 0; side < 2; side++) {
+        if (acks.get(side).poll() != null) accepted++;
+        String error = errors.get(side).poll();
+        if (error != null) {
+          assertThat(JsonPath.<String>read(error, "$.code")).isEqualTo("E_RATE_LIMITED");
+          refused++;
+        }
+      }
+      Thread.sleep(5);
+    }
+    long seconds = Duration.ofNanos(System.nanoTime() - started).toSeconds();
+
+    assertThat(accepted + refused).as("an answer for every message").isEqualTo(30);
+    // burst 25, plus at most one more per second that passed meanwhile
+    assertThat(accepted).isBetween(25, 25 + (int) seconds + 1);
+    assertThat(accepted).as("limited across instances, not per instance").isLessThan(30);
   }
 
   // ---- T3.05: presence across instances ----

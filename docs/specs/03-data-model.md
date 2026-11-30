@@ -238,7 +238,7 @@ GROUP BY rm.room_id;
 | `presence:inst-sessions:{instanceId}` | Set | `userId\|username\|sessionId` | none | Find a crashed instance's sessions; every live instance repairs them on its heartbeat |
 | `presence:instances` | Set | instance ids | none | Instances to check during repair |
 | `typing:{roomSlug}:{username}` | String | `1` | 5 s | Optional server-side typing throttle (FR-301) |
-| `ratelimit:{username}` | String (integer) | messages in current 1-second window | 2 s | Distributed rate limit (T3.06) |
+| `ratelimit:{limit}:{key}` | String (integer) | GCRA "theoretical arrival time" in µs (Redis clock); `limit` is `login`, `register`, `chat`, `rest`, `typing` or `read`, `key` as in 05-api §3 (keys over 100 characters are SHA-256 hashed) | until the bucket is full again (≤ capacity × refill interval) | Distributed rate limit (T3.06). *As built: a token bucket via GCRA instead of the planned per-second counter, so redis mode enforces the same "burst, then rate" rule as local mode.* |
 
 ### Event envelope (used on Redis and as STOMP payload)
 

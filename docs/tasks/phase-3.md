@@ -35,7 +35,7 @@ behind Nginx sharing Redis and PostgreSQL, observable with metrics, load-tested 
 | T3.03 | Read markers + unread counts | M8 | ✅ 2026-11-30 |
 | T3.04 | Redis cross-instance fan-out | M8 | ✅ 2026-11-30 |
 | T3.05 | Presence in Redis (multi-instance) | M8 | ✅ 2026-11-30 |
-| T3.06 | Distributed rate limiting | M8 | ☐ |
+| T3.06 | Distributed rate limiting | M8 | ✅ 2026-11-30 |
 | T3.07 | Dockerfile + Docker Compose stack | M9 | ☐ |
 | T3.08 | Nginx reverse proxy (WebSocket + TLS) | M9 | ☐ |
 | T3.09 | Observability: health, metrics, dashboards | M9 | ☐ |
@@ -153,7 +153,7 @@ behind Nginx sharing Redis and PostgreSQL, observable with metrics, load-tested 
   `-Dspring-boot.run.profiles=dev,redis` (compose gets Redis in T3.07).
 - The test starts the second context with `SpringApplicationBuilder`; its settings must be command-line
   arguments — builder "properties" are defaults and lost against `application.yml` (`server.port: 8080`).
-- Still per instance (next tasks): presence (T3.05) and rate limits (T3.06).
+- Still per instance (next tasks): presence (T3.05) and rate limits (T3.06) — both done since.
 
 ## T3.05 — Presence in Redis
 **Refs:** FR-302, [03-data-model §5](../specs/03-data-model.md#5-phase-3--redis-keys-and-channels)
@@ -195,6 +195,20 @@ behind Nginx sharing Redis and PostgreSQL, observable with metrics, load-tested 
 - Fixed-window counter in Redis (`INCR` + `EXPIRE` in one Lua script or `MULTI`), used when `events.mode=redis`;
   in-memory bucket otherwise (interface `RateLimiter` in core, two adapters).
 - **Accept:** limit holds when a user's messages alternate between two instances.
+  ✅ *(`RedisFanoutIT.rateLimitHoldsAcrossInstances`: 30 messages alternating A/B with a burst of 25 — each
+  instance alone would let all 15 of its own through; `RedisRateLimiterIT`: two limiter objects on one Redis.)*
+
+**Notes (2026-11-30):**
+- `RateLimiter` interface in core; `RateLimits` gets its limiters from a `RateLimiterFactory`:
+  `LocalRateLimiters` (the T2.13 in-memory `KeyedRateLimiter`) or `RedisRateLimiters` (redis mode). All six
+  limits (login, register, chat, REST, typing, read) are shared, not only chat.
+- **Deviation:** not a fixed-window counter but a token bucket stored as GCRA — one value per key (the
+  "theoretical arrival time"), one Lua script, Redis's own clock (`TIME`). A fixed window cannot express "burst 10,
+  then 5/s" and lets twice the limit through around a window boundary; GCRA costs the same and both modes now
+  behave alike. Key `ratelimit:{limit}:{key}`, expiring when the bucket is full again (03-data-model §5).
+- Keys longer than 100 characters are hashed (the login key contains whatever username was typed).
+- Redis unreachable → that instance's in-memory limiter decides (warning at most once a minute): limits per
+  instance for the moment, but never none, and logins keep working.
 
 ## T3.07 — Dockerfile + Docker Compose stack
 **Refs:** FR-306, [06-security §4](../specs/06-security.md#4-secrets-and-supply-chain)

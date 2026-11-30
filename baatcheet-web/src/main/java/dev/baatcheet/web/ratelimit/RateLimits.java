@@ -1,5 +1,6 @@
 package dev.baatcheet.web.ratelimit;
 
+import dev.baatcheet.core.ratelimit.RateLimiter;
 import dev.baatcheet.web.common.RateLimitedException;
 import java.time.Duration;
 import java.util.Locale;
@@ -21,57 +22,50 @@ import org.springframework.stereotype.Component;
  *   <li>typing events (T3.01): per user and room, burst 3, then one per 2 s.
  * </ul>
  *
- * The client IP is the socket's remote address. Behind a reverse proxy (Phase 3) it must come from
- * a trusted {@code X-Forwarded-For} ({@code server.forward-headers-strategy}).
+ * <p>The limiters come from a {@link RateLimiterFactory}: in memory with one instance, in Redis
+ * (shared by all instances) in redis mode (T3.06).
+ *
+ * <p>The client IP is the socket's remote address. Behind a reverse proxy (Phase 3) it must come
+ * from a trusted {@code X-Forwarded-For} ({@code server.forward-headers-strategy}).
  */
 @Component
 @EnableConfigurationProperties(RateLimitProperties.class)
 public class RateLimits {
 
-  private final KeyedRateLimiter login;
-  private final KeyedRateLimiter register;
-  private final KeyedRateLimiter chat;
-  private final KeyedRateLimiter rest;
-  private final KeyedRateLimiter typing;
-  private final KeyedRateLimiter reads;
+  private final RateLimiter login;
+  private final RateLimiter register;
+  private final RateLimiter chat;
+  private final RateLimiter rest;
+  private final RateLimiter typing;
+  private final RateLimiter reads;
 
   @Autowired
-  public RateLimits(RateLimitProperties limits) {
-    this(limits, System::nanoTime);
+  public RateLimits(RateLimitProperties limits, RateLimiterFactory limiters) {
+    login = perPeriod(limiters, "login", limits.loginPerMinute(), Duration.ofMinutes(1));
+    register = perPeriod(limiters, "register", limits.registerPerHour(), Duration.ofHours(1));
+    chat =
+        limiters.create(
+            "chat", limits.chatBurst(), Duration.ofSeconds(1).dividedBy(limits.chatPerSecond()));
+    rest = perPeriod(limiters, "rest", limits.restPerMinute(), Duration.ofMinutes(1));
+    typing =
+        limiters.create(
+            "typing", limits.typingBurst(), Duration.ofMillis(limits.typingIntervalMillis()));
+    reads =
+        limiters.create("read", limits.readBurst(), Duration.ofMillis(limits.readIntervalMillis()));
   }
 
+  /** In memory, with a test clock. */
   RateLimits(RateLimitProperties limits, LongSupplier nanoTime) {
-    int max = limits.maxTrackedKeys();
-    login =
-        KeyedRateLimiter.perPeriod(
-            "login", limits.loginPerMinute(), Duration.ofMinutes(1), nanoTime, max);
-    register =
-        KeyedRateLimiter.perPeriod(
-            "register", limits.registerPerHour(), Duration.ofHours(1), nanoTime, max);
-    chat =
-        new KeyedRateLimiter(
-            "chat",
-            limits.chatBurst(),
-            Duration.ofSeconds(1).dividedBy(limits.chatPerSecond()),
-            nanoTime,
-            max);
-    rest =
-        KeyedRateLimiter.perPeriod(
-            "rest", limits.restPerMinute(), Duration.ofMinutes(1), nanoTime, max);
-    typing =
-        new KeyedRateLimiter(
-            "typing",
-            limits.typingBurst(),
-            Duration.ofMillis(limits.typingIntervalMillis()),
-            nanoTime,
-            max);
-    reads =
-        new KeyedRateLimiter(
-            "read",
-            limits.readBurst(),
-            Duration.ofMillis(limits.readIntervalMillis()),
-            nanoTime,
-            max);
+    this(
+        limits,
+        (name, capacity, interval) ->
+            new KeyedRateLimiter(name, capacity, interval, nanoTime, limits.maxTrackedKeys()));
+  }
+
+  /** "{@code count} per {@code period}": capacity {@code count}, one back every period / count. */
+  private static RateLimiter perPeriod(
+      RateLimiterFactory limiters, String name, int count, Duration period) {
+    return limiters.create(name, count, period.dividedBy(count));
   }
 
   /**

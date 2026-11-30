@@ -1,5 +1,6 @@
 package dev.baatcheet.web.ratelimit;
 
+import dev.baatcheet.core.ratelimit.RateLimiter;
 import dev.baatcheet.core.ratelimit.TokenBucket;
 import java.time.Duration;
 import java.util.Optional;
@@ -21,10 +22,10 @@ import org.slf4j.LoggerFactory;
  * <p>Thread-safe: the map is concurrent and each bucket is used under its own lock. A bucket
  * forgotten while another thread uses it can let one extra request through; that is acceptable.
  *
- * <p>Phase 3 runs several instances, each with its own limiter: the effective limit is then per
- * instance (a Redis-backed limiter is a Phase 3 option).
+ * <p>Per instance: with several instances (redis mode) {@link RedisRateLimiter} is used instead,
+ * with this class as its fallback while Redis is unreachable (T3.06).
  */
-public final class KeyedRateLimiter {
+public final class KeyedRateLimiter implements RateLimiter {
 
   private static final Logger log = LoggerFactory.getLogger(KeyedRateLimiter.class);
 
@@ -60,6 +61,7 @@ public final class KeyedRateLimiter {
   }
 
   /** Takes one request for {@code key}: empty if allowed, else how long to wait. */
+  @Override
   public Optional<Duration> tryAcquire(String key) {
     evictFullBucketsNowAndThen();
     TokenBucket bucket = buckets.get(key);

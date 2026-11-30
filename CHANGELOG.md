@@ -21,6 +21,8 @@ Phase 3 (scale and polish) — see [docs/tasks/phase-3.md](docs/tasks/phase-3.md
   channel `baatcheet:events` to all instances (rooms, DMs, typing, read markers, presence, revocations), in order.
 - T3.05: presence across instances — kept in Redis (atomic Lua scripts, a session set per user), users of a
   crashed instance go offline within 90 s, events carry versions so late ones are ignored.
+- T3.06: rate limits shared by all instances in redis mode — a token bucket per key in Redis (GCRA, one Lua
+  script); falls back to per-instance limits while Redis is unreachable.
 
 ### Fixed
 - After a reconnect (or on the first connect) a message sent while the subscriptions were still being registered

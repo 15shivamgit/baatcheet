@@ -154,7 +154,9 @@ participants: room endpoints answer `404` to anyone else, and `DELETE …/member
 | Typing events per user and room (STOMP, T3.01) | burst 3, then 1 / 2 s | dropped silently (the indicator expires on clients) |
 
 Implemented in T2.13 with the core token bucket ("5 / minute" = 5 at once, one back every 12 s). Every login
-attempt counts, successful or not; the username is compared case-insensitively. Limits are per instance, in
-memory; idle buckets are forgotten and at most `baatcheet.rate-limits.max-tracked-keys` (100,000) buckets are
-kept per limit — beyond that new keys are refused. All values are configurable under `baatcheet.rate-limits.*`.
+attempt counts, successful or not; the username is compared case-insensitively. In the default local mode limits are
+per instance, in memory; idle buckets are forgotten and at most `baatcheet.rate-limits.max-tracked-keys` (100,000) buckets are
+kept per limit — beyond that new keys are refused. In redis mode (several instances, T3.06) every limit is
+shared by all instances: the same token bucket kept in Redis (GCRA, one Lua script per request, Redis's clock);
+while Redis is unreachable each instance falls back to its in-memory limiter. All values are configurable under `baatcheet.rate-limits.*`.
 The client address is the socket's remote address (Phase 3 behind Nginx: trusted `X-Forwarded-For`).

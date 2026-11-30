@@ -83,7 +83,8 @@ dev.baatcheet.web                         (Phase 2+)
 │                RealtimeDispatcher, RedisEventSubscriber, StompAuthInterceptor, SubscriptionGuard,
 │                SubscriptionRevoker, SessionMessaging
 ├── persistence/ entities + Spring Data repositories
-├── ratelimit/   RateLimits, KeyedRateLimiter (core TokenBucket per key), RateLimitProperties
+├── ratelimit/   RateLimits, RateLimiterFactory → KeyedRateLimiter (core TokenBucket per key, local mode) or
+│                RedisRateLimiter (GCRA in Redis, redis mode — T3.06), RateLimitProperties
 └── common/      ApiExceptionHandler, ErrorStatus, CurrentUser, RateLimitedException, Timestamps
 
 src/main/resources/static/   (web UI, ADR-012: no build step)
