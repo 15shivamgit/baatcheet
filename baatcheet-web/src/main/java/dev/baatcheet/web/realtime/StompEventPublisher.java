@@ -3,16 +3,24 @@ package dev.baatcheet.web.realtime;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 
-/** Phase 2 {@link EventPublisher}: hands events to this instance's simple broker. */
+/**
+ * Delivery to <b>this instance's</b> STOMP clients. It is the {@link EventPublisher} in the local
+ * mode (one instance, Phase 2); in the redis mode (T3.04) {@link RedisEventPublisher} takes over
+ * and {@link RedisEventSubscriber} calls this class for every event that arrives from Redis — on
+ * every instance, the sender's included.
+ */
 @Component
 public class StompEventPublisher implements EventPublisher {
 
   private final SimpMessagingTemplate messaging;
   private final SessionMessaging sessions;
+  private final SubscriptionRevoker revoker;
 
-  public StompEventPublisher(SimpMessagingTemplate messaging, SessionMessaging sessions) {
+  public StompEventPublisher(
+      SimpMessagingTemplate messaging, SessionMessaging sessions, SubscriptionRevoker revoker) {
     this.messaging = messaging;
     this.sessions = sessions;
+    this.revoker = revoker;
   }
 
   @Override
@@ -38,5 +46,10 @@ public class StompEventPublisher implements EventPublisher {
   @Override
   public void toDirect(String username, RealtimeEvent event) {
     sessions.toAllSessions(username, StompDestinations.USER_DM, event);
+  }
+
+  @Override
+  public void revokeRoomSubscriptions(String username, String slug) {
+    revoker.revoke(username, slug);
   }
 }

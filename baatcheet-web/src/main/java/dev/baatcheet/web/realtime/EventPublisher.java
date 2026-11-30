@@ -1,9 +1,9 @@
 package dev.baatcheet.web.realtime;
 
 /**
- * Port for delivering real-time events (ADR-006/ADR-011). Phase 2: {@link StompEventPublisher}
- * (this instance's STOMP broker). Phase 3 adds a Redis implementation that reaches the clients of
- * every instance. It lives in the web module because envelopes carry database ids.
+ * Port for delivering real-time events (ADR-006/ADR-011). Local mode: {@link StompEventPublisher}
+ * (this instance's STOMP broker). Redis mode (T3.04): {@link RedisEventPublisher}, which reaches
+ * the clients of every instance. It lives in the web module because envelopes carry database ids.
  */
 public interface EventPublisher {
 
@@ -24,4 +24,10 @@ public interface EventPublisher {
 
   /** T3.02: sends a presence event to {@code /topic/presence} (every signed-in user). */
   void toPresence(RealtimeEvent event);
+
+  /**
+   * T3.04: ends {@code username}'s subscriptions to room {@code slug} wherever they are connected
+   * (after leaving or being removed). Goes the same way as the events, after {@code member.left}.
+   */
+  void revokeRoomSubscriptions(String username, String slug);
 }

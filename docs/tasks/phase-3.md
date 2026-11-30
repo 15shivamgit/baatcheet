@@ -33,7 +33,7 @@ behind Nginx sharing Redis and PostgreSQL, observable with metrics, load-tested 
 | T3.01 | Typing indicators | M8 | ✅ 2026-11-30 |
 | T3.02 | Presence (single instance) | M8 | ✅ 2026-11-30 |
 | T3.03 | Read markers + unread counts | M8 | ✅ 2026-11-30 |
-| T3.04 | Redis cross-instance fan-out | M8 | ☐ |
+| T3.04 | Redis cross-instance fan-out | M8 | ✅ 2026-11-30 |
 | T3.05 | Presence in Redis (multi-instance) | M8 | ☐ |
 | T3.06 | Distributed rate limiting | M8 | ☐ |
 | T3.07 | Dockerfile + Docker Compose stack | M9 | ☐ |
@@ -136,6 +136,24 @@ behind Nginx sharing Redis and PostgreSQL, observable with metrics, load-tested 
 - `instanceId` from env (`HOSTNAME` fallback) set in envelope `origin`.
 - **Accept:** `RedisFanoutIT` — two app contexts on random ports, shared Redis + Postgres containers; user on A receives
   message sent via B, room and DM.
+  ✅ *(`RedisFanoutIT` (5): room, DM, typing + read marker, removal on A revokes on B, 20 messages in order.)*
+
+**Notes (2026-11-30):**
+- `RedisEventPublisher` (`@Primary`, only when `baatcheet.events.mode=redis`) publishes a `FanoutMessage`
+  `{kind, target, event}` to `baatcheet:events`; `RedisEventSubscriber` hands each one to the local
+  `StompEventPublisher` on **every** instance, the sender's included — one path, the same order everywhere.
+  Services and `RealtimeDispatcher` did not change except for one new port method.
+- The envelope alone was not enough: events go to different places (room topic, a user's queues, presence), and
+  one message is not an event: `revokeRoomSubscriptions` — without it a member removed through A kept the room on B.
+  It travels right after `member.left` on the same channel.
+- **Order:** `RedisMessageListenerContainer` would start a task per message; a single-threaded executor keeps
+  channel order (`orderSurvivesTheChannel`: 20 messages through B, in order on A).
+- Profile `redis` switches the mode and the Redis health check on; in the default local mode the Redis client is
+  on the classpath but never connects. Locally: `docker run -d -p 6379:6379 redis:8.12` and
+  `-Dspring-boot.run.profiles=dev,redis` (compose gets Redis in T3.07).
+- The test starts the second context with `SpringApplicationBuilder`; its settings must be command-line
+  arguments — builder "properties" are defaults and lost against `application.yml` (`server.port: 8080`).
+- Still per instance (next tasks): presence (T3.05) and rate limits (T3.06).
 
 ## T3.05 — Presence in Redis
 **Refs:** FR-302, [03-data-model §5](../specs/03-data-model.md#5-phase-3--redis-keys-and-channels)

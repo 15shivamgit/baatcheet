@@ -31,13 +31,10 @@ public class RealtimeDispatcher {
 
   private final EventPublisher publisher;
   private final InstanceId instance;
-  private final SubscriptionRevoker revoker;
 
-  public RealtimeDispatcher(
-      EventPublisher publisher, InstanceId instance, SubscriptionRevoker revoker) {
+  public RealtimeDispatcher(EventPublisher publisher, InstanceId instance) {
     this.publisher = publisher;
     this.instance = instance;
-    this.revoker = revoker;
   }
 
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -122,8 +119,9 @@ public class RealtimeDispatcher {
         };
     publisher.toRoom(c.slug(), event);
     if (c.change() != MembershipChanged.Change.JOINED) {
-      // After member.left went out: the former member stops receiving this room's events.
-      revoker.revoke(c.username(), c.slug());
+      // After member.left went out: the former member stops receiving this room's events — on
+      // every instance in the redis mode (the revocation travels the same channel, in order).
+      publisher.revokeRoomSubscriptions(c.username(), c.slug());
     }
   }
 }

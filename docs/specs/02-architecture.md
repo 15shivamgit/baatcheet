@@ -337,6 +337,13 @@ sequenceDiagram
   B->>B: local broker → bob
 ```
 
+*As built (T3.04):* the channel carries a `FanoutMessage` `{kind, target, event}` — the envelope plus where to
+deliver it locally (`room`, `typing`, `direct`, `notification`, `presence`), and one non-event kind, `revoke`, so a
+member removed through instance A also loses the room's subscriptions on instance B (sent after `member.left`, same
+channel, same order). `StompEventPublisher` stays the local delivery; `RedisEventSubscriber` calls it on every
+instance. The listener container runs on **one thread**, otherwise two events of a room could be delivered out of
+order. Switch on with the Spring profile `redis` (sets `baatcheet.events.mode=redis` and the Redis health check).
+
 Redis Pub/Sub is fire-and-forget: if an instance is disconnected from Redis it misses events. This is acceptable
 because history is in PostgreSQL — on reconnect the client re-fetches messages newer than its last seen id
 (T3.11). Ordering across instances is defined by `message.id`; the UI inserts messages sorted by id.

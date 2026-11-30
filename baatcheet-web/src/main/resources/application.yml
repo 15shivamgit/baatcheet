@@ -34,7 +34,16 @@ server:
   port: 8080
   shutdown: graceful
 
+# Real-time delivery (02-architecture §6.2): "local" = this instance's broker only (one instance);
+# "redis" = every event goes through the Redis channel baatcheet:events to all instances (profile redis).
+baatcheet:
+  events:
+    mode: local
+
 management:
+  health:
+    redis:
+      enabled: false           # Redis is only used in the redis mode (profile redis switches this on)
   endpoints:
     web:
       exposure:
@@ -65,6 +74,21 @@ springdoc:
     enabled: true             # /v3/api-docs
   swagger-ui:
     enabled: true             # /swagger-ui.html
+
+---
+# redis: several instances share real-time events through Redis (T3.04). Combine with dev or prod,
+# e.g. SPRING_PROFILES_ACTIVE=prod,redis; the address comes from SPRING_DATA_REDIS_HOST / _PORT.
+spring:
+  config:
+    activate:
+      on-profile: redis
+baatcheet:
+  events:
+    mode: redis
+management:
+  health:
+    redis:
+      enabled: true            # readiness reflects the Redis connection
 
 ---
 # prod: everything comes from the environment, e.g. SPRING_DATASOURCE_URL,

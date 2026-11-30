@@ -17,6 +17,8 @@ Phase 3 (scale and polish) — see [docs/tasks/phase-3.md](docs/tasks/phase-3.md
 - T3.03: read markers and unread counts — badges come from the server (survive reloads, same on every
   device), opening a conversation marks it read, other tabs clear the badge live (`read.updated`); joining a
   room marks its history as read; the marker only moves forward and only to a message of that room.
+- T3.04: several instances — with the Spring profile `redis`, every real-time event travels through the Redis
+  channel `baatcheet:events` to all instances (rooms, DMs, typing, read markers, presence, revocations), in order.
 
 ## [0.2.0] - 2026-11-30
 
