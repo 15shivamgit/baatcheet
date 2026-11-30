@@ -13,7 +13,7 @@
 
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -35,7 +35,9 @@ function log(text) {
 // ------------------------------------------------------------------ server
 
 const jwtSecret = randomBytes(48).toString('base64');
+const serverLog = join(tmpdir(), `baatcheet-smoke-server-${process.pid}.log`);
 let server;
+let serverStarts = 0;
 
 async function startServer() {
   server = spawn(env.JAVA ?? 'java', ['-jar', env.SERVER_JAR ?? 'baatcheet-web/target/baatcheet-web.jar'], {
@@ -46,7 +48,8 @@ async function startServer() {
       SPRING_DATASOURCE_PASSWORD: env.DB_PASSWORD ?? 'baatcheet-dev',
       BAATCHEET_JWT_SECRET: jwtSecret, // same secret across restarts: tokens stay valid
     },
-    stdio: ['ignore', 'ignore', 'inherit'],
+    // Server output goes to a log file (shown when the server does not come up).
+    stdio: ['ignore', openSync(serverLog, serverStarts++ === 0 ? 'w' : 'a'), 'inherit'],
   });
   const deadline = Date.now() + 120_000; // a loaded laptop can need ~30 s+ (seen 2026-11-30)
   while (Date.now() < deadline) {
@@ -58,7 +61,8 @@ async function startServer() {
     }
     await sleep(500);
   }
-  throw new Error('server did not become healthy within 120 s');
+  const tail = readFileSync(serverLog, 'utf8').split('\n').slice(-25).join('\n');
+  throw new Error(`server did not become healthy within 120 s (exit code: ${server.exitCode}). Log tail:\n${tail}`);
 }
 
 async function stopServer() {
@@ -312,6 +316,22 @@ async function main() {
   await b.click('#dm-list button.conv');
   await b.waitForMessage('a private hello');
   log('DM opened, unread badge shown, message read');
+
+  // Presence (T3.02): green dots, "online" in the DM header; a second tab of alice closing keeps her online.
+  await b.waitFor("alice online in bob's DM list", `!!document.querySelector('#dm-list .presence.online')`);
+  await a.waitFor("bob online in alice's DM header", `document.getElementById('chat-subtitle').textContent.endsWith('online')`);
+  await c.goto(`${BASE}/index.html`);
+  await c.fill('#login-username', alice);
+  await c.fill('#login-password', PASSWORD);
+  await c.submit('#login-form');
+  await c.waitFor("alice's second tab", `location.pathname.endsWith('/app.html') && !!document.getElementById('me')?.textContent`);
+  await sleep(1000);
+  await c.goto('about:blank'); // closes that tab's WebSocket
+  await sleep(1500);
+  if (!(await b.eval(`!!document.querySelector('#dm-list .presence.online')`))) {
+    throw new Error('closing one of two tabs made alice look offline');
+  }
+  log('presence: green dot and "online" header; closing one of alice\'s two tabs keeps her online');
   await b.send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 760, deviceScaleFactor: 1, mobile: false });
   await b.click(`#room-list button[data-slug="${room}"]`);
   await b.waitForMessage(`* ${bob} waves`);

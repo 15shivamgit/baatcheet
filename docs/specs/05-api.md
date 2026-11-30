@@ -65,7 +65,9 @@ Login failure always returns `401 E_UNAUTHORIZED` with the same message for unkn
 
 ```jsonc
 // UserDto
-{ "username": "alice", "displayName": "Alice", "createdAt": "…", "online": true, "lastSeenAt": null }   // online/lastSeenAt: Phase 3
+{ "username": "alice", "displayName": "Alice", "createdAt": "…", "online": true, "lastSeenAt": null }
+// online: has an open real-time connection now; lastSeenAt: when the last one closed, null if never (T3.02).
+// The login/register responses always say online:false (no connection yet).
 ```
 
 ### 2.2 Rooms
@@ -87,12 +89,13 @@ Login failure always returns `401 E_UNAUTHORIZED` with the same message for unkn
   "slug": "java", "name": "Java", "description": "All things JVM", "type": "PUBLIC",
   "memberCount": 12, "joined": true, "role": "MEMBER",
   "unreadCount": 3,                 // Phase 3 (FR-303), 0 before that
-  "lastMessage": { "id": 2001, "sender": "bob", "preview": "see you", "createdAt": "…" }   // planned; not returned yet
+  "lastMessage": { "id": 2001, "sender": "bob", "preview": "see you", "createdAt": "…" },  // planned; not returned yet
+  "peer": null                      // DMs only: { "username", "displayName", "online", "lastSeenAt" } (T3.02)
 }
 // Slugs follow the room-name rule without '#'; input is lower-cased; 'dm-…' is reserved (ADR-010).
 // "role" is null when the caller is not a member.
 // MemberDto
-{ "username": "bob", "displayName": "Bob", "role": "OWNER", "joinedAt": "…", "online": true }
+{ "username": "bob", "displayName": "Bob", "role": "OWNER", "joinedAt": "…", "online": true, "lastSeenAt": "…" }
 ```
 
 ### 2.3 Messages (history)

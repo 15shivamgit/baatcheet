@@ -70,6 +70,7 @@ class WebArchitectureTest {
               "dev.baatcheet.web.message..",
               "dev.baatcheet.web.dm..",
               "dev.baatcheet.web.user..",
+              "dev.baatcheet.web.presence..",
               "dev.baatcheet.web.auth..")
           .should()
           .dependOnClassesThat()

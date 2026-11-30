@@ -21,6 +21,11 @@ public class StompEventPublisher implements EventPublisher {
   }
 
   @Override
+  public void toPresence(RealtimeEvent event) {
+    messaging.convertAndSend(StompDestinations.PRESENCE, event);
+  }
+
+  @Override
   public void toRoomTyping(String slug, RealtimeEvent event) {
     messaging.convertAndSend(StompDestinations.roomTypingTopic(slug), event);
   }

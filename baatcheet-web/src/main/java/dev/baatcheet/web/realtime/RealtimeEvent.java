@@ -15,7 +15,7 @@ import java.util.UUID;
  * @param type event type, e.g. {@code message.created}, {@code member.joined}
  * @param eventId unique id, lets clients drop duplicates after reconnects
  * @param origin instance that produced the event (Phase 3: several instances)
- * @param room room slug
+ * @param room room slug; null for events that belong to no room ({@code presence.*})
  * @param occurredAt when the event happened
  * @param data type-specific payload
  */
@@ -33,7 +33,6 @@ public record RealtimeEvent(
   public RealtimeEvent {
     Objects.requireNonNull(type, "type");
     Objects.requireNonNull(eventId, "eventId");
-    Objects.requireNonNull(room, "room");
     Objects.requireNonNull(occurredAt, "occurredAt");
     Objects.requireNonNull(data, "data");
   }
@@ -50,6 +49,12 @@ public record RealtimeEvent(
 
   /** {@code data} of {@code typing} (T3.01). */
   public record Typing(String username, boolean typing) {}
+
+  /** {@code data} of {@code presence.online} (T3.02). */
+  public record PresenceOnline(String username) {}
+
+  /** {@code data} of {@code presence.offline} (T3.02). */
+  public record PresenceOffline(String username, Instant lastSeenAt) {}
 
   public static RealtimeEvent of(
       String type, String origin, String room, Instant occurredAt, Object data) {

@@ -18,6 +18,7 @@ import dev.baatcheet.web.persistence.RoomType;
 import dev.baatcheet.web.persistence.RoomWriter;
 import dev.baatcheet.web.persistence.UserEntity;
 import dev.baatcheet.web.persistence.UserRepository;
+import dev.baatcheet.web.presence.PresenceService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -56,6 +57,7 @@ public class RoomService {
   private final RoomWriter writer;
   private final UserRepository users;
   private final ApplicationEventPublisher events;
+  private final PresenceService presence;
   private final Clock clock;
 
   public RoomService(
@@ -64,12 +66,14 @@ public class RoomService {
       RoomWriter writer,
       UserRepository users,
       ApplicationEventPublisher events,
+      PresenceService presence,
       Clock clock) {
     this.rooms = rooms;
     this.members = members;
     this.writer = writer;
     this.users = users;
     this.events = events;
+    this.presence = presence;
     this.clock = clock;
   }
 
@@ -213,7 +217,9 @@ public class RoomService {
                 row.username(),
                 row.displayName() != null ? row.displayName() : row.username(),
                 row.role().name(),
-                row.joinedAt()))
+                row.joinedAt(),
+                presence.isOnline(row.userId()),
+                row.lastSeenAt()))
         .toList();
   }
 
@@ -361,7 +367,8 @@ public class RoomService {
         memberCount,
         role.isPresent(),
         role.map(Enum::name).orElse(null),
-        0);
+        0,
+        null);
   }
 
   private static ChatException notFound(String slug) {

@@ -72,6 +72,8 @@ const state = {
   unread: new Map(),
   /** slug -> Map(username -> expiry timer): who is typing where (T3.01) */
   typing: new Map(),
+  /** username -> { online, lastSeenAt } from DTOs and live presence events (T3.02) */
+  presence: new Map(),
   /** our own typing state: the conversation we last said "typing" in, and when */
   typingSent: { slug: null, at: 0 },
   active: null,
@@ -136,12 +138,53 @@ function displayName(c) {
   return c.kind === 'dm' ? c.name : `#${c.slug}`;
 }
 
+// ---------------------------------------------------------------- presence (T3.02, FR-302)
+
+const dayFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+
+/** "online", "last seen today at 10:15", "last seen yesterday at …", "last seen 28 Nov at …". */
+function presenceText(p) {
+  if (!p) return '';
+  if (p.online) return 'online';
+  if (!p.lastSeenAt) return 'offline';
+  const seen = new Date(p.lastSeenAt);
+  const today = new Date();
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  const time = timeFormat.format(seen);
+  if (seen.toDateString() === today.toDateString()) return `last seen today at ${time}`;
+  if (seen.toDateString() === yesterday.toDateString()) return `last seen yesterday at ${time}`;
+  return `last seen ${dayFormat.format(seen)} at ${time}`;
+}
+
+function rememberPresence(username, online, lastSeenAt) {
+  state.presence.set(username, { online, lastSeenAt });
+}
+
+/** A green or grey dot; the text is for screen readers. */
+function presenceDot(username) {
+  const p = state.presence.get(username);
+  return el('span', {
+    className: `presence ${p?.online ? 'online' : 'offline'}`,
+    attrs: { role: 'img', 'aria-label': p?.online ? 'online' : 'offline' },
+  });
+}
+
+function onPresence(e) {
+  const { username } = e.data;
+  rememberPresence(username, e.type === 'presence.online', e.data.lastSeenAt ?? state.presence.get(username)?.lastSeenAt ?? null);
+  renderSidebar();
+  const active = state.conversations.get(state.active);
+  if (active?.peer?.username === username) renderHeader();
+  if (!dom.membersPanel.hidden && dom.memberList.querySelector(`[data-username="${username}"]`)) void renderMembers();
+}
+
 function conversationButton(c) {
   const unread = state.unread.get(c.slug) ?? 0;
   const button = el('button', {
     className: 'conv',
     attrs: { type: 'button', 'data-slug': c.slug },
   });
+  if (c.kind === 'dm' && c.peer) button.append(presenceDot(c.peer.username));
   button.append(el('span', { className: 'conv-name', text: displayName(c) }));
   if (c.kind === 'room' && c.type === 'PRIVATE') {
     button.append(el('span', { className: 'tag', text: 'private' }));
@@ -174,7 +217,10 @@ async function refreshConversations() {
   const [rooms, dms] = await Promise.all([api.rooms('joined'), api.dms()]);
   const next = new Map();
   for (const r of rooms) next.set(r.slug, { ...r, kind: 'room' });
-  for (const d of dms) next.set(d.slug, { ...d, kind: 'dm' });
+  for (const d of dms) {
+    next.set(d.slug, { ...d, kind: 'dm' });
+    if (d.peer) rememberPresence(d.peer.username, d.peer.online, d.peer.lastSeenAt);
+  }
   for (const slug of state.conversations.keys()) {
     if (!next.has(slug)) forget(slug);
   }
@@ -287,7 +333,8 @@ function renderHeader() {
   if (!c) return;
   dom.title.textContent = displayName(c);
   if (c.kind === 'dm') {
-    dom.subtitle.textContent = 'Direct message';
+    const peer = c.peer && state.presence.get(c.peer.username);
+    dom.subtitle.textContent = peer ? `Direct message · ${presenceText(peer)}` : 'Direct message';
   } else {
     const members = `${c.memberCount} member${c.memberCount === 1 ? '' : 's'}`;
     dom.subtitle.textContent = c.description ? `${members} · ${c.description}` : members;
@@ -690,7 +737,14 @@ async function renderMembers() {
   const owner = c.kind === 'room' && c.role === 'OWNER';
   dom.memberList.replaceChildren(
     ...members.map((m) => {
-      const li = el('li', {}, el('span', { text: m.displayName }), el('span', { className: 'muted small', text: m.username }));
+      rememberPresence(m.username, m.online, m.lastSeenAt);
+      const li = el(
+        'li',
+        { attrs: { 'data-username': m.username } },
+        presenceDot(m.username),
+        el('span', { text: m.displayName }),
+        el('span', { className: 'muted small', text: `${m.username} · ${presenceText(state.presence.get(m.username))}` }),
+      );
       if (m.role === 'OWNER') li.append(el('span', { className: 'tag', text: 'owner' }));
       if (owner && m.username !== me.username) {
         const remove = el('button', {
@@ -742,6 +796,7 @@ const realtime = new Realtime(token, {
   },
   onEvent: (e) => void onEvent(e),
   onTyping,
+  onPresence,
   onAck,
   onError,
   onUnauthorized: () => signOut('expired'),

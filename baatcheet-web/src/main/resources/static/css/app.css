@@ -126,6 +126,8 @@ button.small { padding: 4px 10px; font-size: 0.85rem; }
 .conv:hover { background: var(--accent-soft); }
 .conv[aria-current=page] { background: var(--accent); color: var(--accent-text); }
 .conv-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.presence { width: 0.6em; height: 0.6em; border-radius: 50%; flex: none; border: 1px solid var(--muted); }
+.presence.online { background: #22c55e; border-color: #22c55e; }
 .tag { font-size: 0.7rem; border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; opacity: 0.75; }
 .badge { min-width: 1.5em; text-align: center; font-size: 0.75rem; font-weight: 700;
   background: var(--danger); color: #fff; border-radius: 999px; padding: 0 6px; }

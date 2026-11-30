@@ -31,7 +31,7 @@ behind Nginx sharing Redis and PostgreSQL, observable with metrics, load-tested 
 | Task | Title | Milestone | Status |
 |---|---|---|---|
 | T3.01 | Typing indicators | M8 | ✅ 2026-11-30 |
-| T3.02 | Presence (single instance) | M8 | ☐ |
+| T3.02 | Presence (single instance) | M8 | ✅ 2026-11-30 |
 | T3.03 | Read markers + unread counts | M8 | ☐ |
 | T3.04 | Redis cross-instance fan-out | M8 | ☐ |
 | T3.05 | Presence in Redis (multi-instance) | M8 | ☐ |
@@ -80,6 +80,27 @@ behind Nginx sharing Redis and PostgreSQL, observable with metrics, load-tested 
   may have several tabs); publish `presence.online/offline`; persist `last_seen_at`.
 - Expose `online` / `lastSeenAt` in `UserDto` and `MemberDto`.
 - **Accept:** two tabs of the same user → closing one keeps them online.
+  ✅ *(`PresenceIT` (3) with real STOMP sessions, `PresenceServiceTest` (5); browser smoke test step "presence"
+  opens and closes a second tab of alice.)*
+
+**Notes (2026-11-30):**
+- `presence.PresenceService` (rules, no STOMP types) + `realtime.PresenceTracker` (listens to Spring's session
+  events; `presence` joined the ArchUnit "services never touch STOMP" list). Sessions per user are a set, so a
+  repeated disconnect is harmless. Events go to `/topic/presence` (any signed-in user, as 04-protocol says);
+  `RealtimeEvent.room` may now be `null` for such global events.
+- **Two races found by the tests and fixed:**
+  - `PresenceIT`: the offline event went out before `last_seen_at` was written, so a client reacting to it read
+    `lastSeenAt: null`. Now: remove the last session → write `last_seen_at` → publish.
+  - `PresenceServiceTest` (200 tabs connecting and closing at once): publishing after the write allowed two
+    "offline" in a row, the older one last. Each offline transition now has a generation number; only the newest
+    publishes, and only if the user is still offline. A quick reconnect may repeat "online" — harmless.
+- API: `UserDto` and `MemberDto` gained `online` / `lastSeenAt`; `RoomDto` gained `peer` for DMs (the client
+  needs the other person's username to show presence). Login/register responses say `online: false`.
+- UI: green/grey dot in the DM list and members panel (with a text label for screen readers), "online" /
+  "last seen today at 10:15" in the DM header and member list; state from the DTOs, kept current by
+  `presence.*` events and re-read after every reconnect.
+- Smoke test: one run failed because the restarted server did not answer within 120 s on the loaded laptop; the
+  rerun passed. The script now writes the server's output to a log file and prints its tail when that happens.
 
 ## T3.03 — Read markers + unread counts
 **Refs:** FR-303, [03-data-model §4 (unread query)](../specs/03-data-model.md#key-queries), [05-api §2.5](../specs/05-api.md#25-read-markers-phase-3)

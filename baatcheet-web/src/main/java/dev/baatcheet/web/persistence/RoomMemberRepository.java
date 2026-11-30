@@ -35,7 +35,7 @@ public interface RoomMemberRepository extends JpaRepository<RoomMemberEntity, Ro
   @Query(
       """
       select new dev.baatcheet.web.persistence.MemberRow(
-          u.id, u.username, u.displayName, m.role, m.joinedAt)
+          u.id, u.username, u.displayName, m.role, m.joinedAt, u.lastSeenAt)
       from RoomMemberEntity m join UserEntity u on u.id = m.id.userId
       where m.id.roomId = :roomId
       order by m.joinedAt, u.id
@@ -45,7 +45,8 @@ public interface RoomMemberRepository extends JpaRepository<RoomMemberEntity, Ro
   /** Members of the given rooms other than {@code userId}: DM peers in one query (FR-209). */
   @Query(
       """
-      select new dev.baatcheet.web.persistence.MemberPeer(m.id.roomId, u.username, u.displayName)
+      select new dev.baatcheet.web.persistence.MemberPeer(
+          m.id.roomId, u.id, u.username, u.displayName, u.lastSeenAt)
       from RoomMemberEntity m join UserEntity u on u.id = m.id.userId
       where m.id.roomId in :roomIds and m.id.userId <> :userId
       """)

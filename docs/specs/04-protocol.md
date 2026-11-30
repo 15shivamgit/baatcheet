@@ -219,8 +219,8 @@ All server → client events use the **event envelope** from
 | `member.joined` | `{ username, displayName }` |
 | `member.left` | `{ username, reason }` |
 | `typing` | `{ username, typing }` (`typing:false` sent explicitly on message send) |
-| `presence.online` | `{ username }` |
-| `presence.offline` | `{ username, lastSeenAt }` |
+| `presence.online` | `{ username }` — first open session of the user (T3.02); envelope `room` is `null` |
+| `presence.offline` | `{ username, lastSeenAt }` — last session closed (also when the socket just drops); `last_seen_at` is stored before the event is sent |
 | `read.updated` | `{ room, lastReadMessageId }` |
 
 ### 3.4 Client behaviour rules

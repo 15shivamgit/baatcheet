@@ -39,7 +39,8 @@ export class Realtime {
   /**
    * @param {string} token access token
    * @param {object} handlers onConnected(), onDisconnected(), onReconnecting(delayMs),
-   *   onEvent(envelope), onTyping(envelope), onAck(ack), onError(errorEvent), onUnauthorized()
+   *   onEvent(envelope), onTyping(envelope), onPresence(envelope), onAck(ack), onError(errorEvent),
+   *   onUnauthorized()
    */
   constructor(token, handlers) {
     this.#handlers = handlers;
@@ -122,6 +123,7 @@ export class Realtime {
     this.#client.subscribe('/user/queue/acks', parsing(this.#handlers.onAck));
     this.#client.subscribe('/user/queue/errors', parsing(this.#handlers.onError));
     this.#client.subscribe('/user/queue/dm', parsing(this.#handlers.onEvent));
+    this.#client.subscribe('/topic/presence', parsing(this.#handlers.onPresence));
     for (const slug of this.#rooms.keys()) this.#subscribeRoom(slug);
     this.#handlers.onConnected();
   }

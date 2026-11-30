@@ -13,6 +13,8 @@ import dev.baatcheet.web.persistence.RoomType;
 import dev.baatcheet.web.persistence.RoomWriter;
 import dev.baatcheet.web.persistence.UserEntity;
 import dev.baatcheet.web.persistence.UserRepository;
+import dev.baatcheet.web.presence.PresenceService;
+import dev.baatcheet.web.room.PeerDto;
 import dev.baatcheet.web.room.RoomDto;
 import dev.baatcheet.web.room.RoomRef;
 import java.time.Clock;
@@ -42,6 +44,7 @@ public class DmService {
   private final RoomRepository rooms;
   private final RoomMemberRepository members;
   private final RoomWriter writer;
+  private final PresenceService presence;
   private final Clock clock;
 
   public DmService(
@@ -49,11 +52,13 @@ public class DmService {
       RoomRepository rooms,
       RoomMemberRepository members,
       RoomWriter writer,
+      PresenceService presence,
       Clock clock) {
     this.users = users;
     this.rooms = rooms;
     this.members = members;
     this.writer = writer;
+    this.presence = presence;
     this.clock = clock;
   }
 
@@ -82,7 +87,13 @@ public class DmService {
   public RoomDto openAsDto(long userId, String peerName) {
     RoomRef room = open(userId, peerName);
     UserEntity peer = user(peerName);
-    return dto(room.slug(), displayName(peer.getUsername(), peer.getDisplayName()));
+    return dto(
+        room.slug(),
+        new PeerDto(
+            peer.getUsername(),
+            displayName(peer.getUsername(), peer.getDisplayName()),
+            presence.isOnline(peer.getId()),
+            peer.getLastSeenAt()));
   }
 
   /** {@code GET /api/v1/dm}: the caller's DMs, sorted by the peer's name. Two queries in total. */
@@ -98,9 +109,15 @@ public class DmService {
     return found.stream()
         .map(room -> {
           MemberPeer peer = peers.get(room.getId());
-          String name =
-              peer != null ? displayName(peer.username(), peer.displayName()) : room.getSlug();
-          return dto(room.getSlug(), name);
+          PeerDto dtoPeer =
+              peer == null
+                  ? null
+                  : new PeerDto(
+                      peer.username(),
+                      displayName(peer.username(), peer.displayName()),
+                      presence.isOnline(peer.userId()),
+                      peer.lastSeenAt());
+          return dto(room.getSlug(), dtoPeer);
         })
         .sorted(
             Comparator.comparing((RoomDto dto) -> dto.name().toLowerCase(Locale.ROOT))
@@ -112,9 +129,11 @@ public class DmService {
     return PREFIX + Math.min(a, b) + "-" + Math.max(a, b);
   }
 
-  private static RoomDto dto(String slug, String peerName) {
+  /** A DM as a {@link RoomDto}: named after the peer, who is also given as {@code peer}. */
+  private static RoomDto dto(String slug, PeerDto peer) {
+    String name = peer != null ? peer.displayName() : slug;
     return new RoomDto(
-        slug, peerName, null, RoomType.DIRECT.name(), 2, true, MemberRole.MEMBER.name(), 0);
+        slug, name, null, RoomType.DIRECT.name(), 2, true, MemberRole.MEMBER.name(), 0, peer);
   }
 
   private static String displayName(String username, String displayName) {

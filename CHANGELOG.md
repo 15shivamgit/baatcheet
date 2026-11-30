@@ -11,6 +11,9 @@ Phase 3 (scale and polish) — see [docs/tasks/phase-3.md](docs/tasks/phase-3.md
 - T3.01: typing indicators — "alice is typing…", "alice and bob are typing…" in rooms and DMs; members
   only; throttled on the server (burst 3, then one per 2 s per user and room); indicators expire after 5 s and
   clear when the message arrives.
+- T3.02: presence — green dots and "last seen" for DM partners and room members, live via
+  `/topic/presence`; online while any tab is connected; `online` / `lastSeenAt` in user and member DTOs, `peer`
+  in DM entries.
 
 ## [0.2.0] - 2026-11-30
 

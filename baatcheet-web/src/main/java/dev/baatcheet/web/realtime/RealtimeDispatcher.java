@@ -2,6 +2,7 @@ package dev.baatcheet.web.realtime;
 
 import dev.baatcheet.web.message.MessageStored;
 import dev.baatcheet.web.message.TypingChanged;
+import dev.baatcheet.web.presence.PresenceChanged;
 import dev.baatcheet.web.room.MembershipChanged;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
@@ -23,6 +24,8 @@ public class RealtimeDispatcher {
   static final String MEMBER_JOINED = "member.joined";
   static final String MEMBER_LEFT = "member.left";
   static final String TYPING = "typing";
+  static final String PRESENCE_ONLINE = "presence.online";
+  static final String PRESENCE_OFFLINE = "presence.offline";
 
   private final EventPublisher publisher;
   private final InstanceId instance;
@@ -47,6 +50,25 @@ public class RealtimeDispatcher {
     } else {
       publisher.toRoom(m.slug(), event);
     }
+  }
+
+  /** T3.02: presence of one user, for everyone (04-protocol §3.2: any authenticated user). */
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+  public void presenceChanged(PresenceChanged p) {
+    publisher.toPresence(
+        p.online()
+            ? RealtimeEvent.of(
+                PRESENCE_ONLINE,
+                instance.value(),
+                null,
+                p.at(),
+                new RealtimeEvent.PresenceOnline(p.username()))
+            : RealtimeEvent.of(
+                PRESENCE_OFFLINE,
+                instance.value(),
+                null,
+                p.at(),
+                new RealtimeEvent.PresenceOffline(p.username(), p.lastSeenAt())));
   }
 
   /** T3.01: typing is never stored and never part of a transaction: delivered at once. */
